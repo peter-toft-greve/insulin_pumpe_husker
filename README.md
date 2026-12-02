@@ -8,14 +8,14 @@ Open-source Android app concept for tracking recurring replacement dates for Yps
 
 BSD 3-Clause License. See [LICENSE](LICENSE).
 
-## Current starter scope
+## Features
 
-- Kotlin + Jetpack Compose Android project
-- Five configurable replacement intervals
-- Sorts upcoming replacements by due date
-- Visual states for upcoming and overdue items
-- Manual confirmation of a replacement
-- Initial settings screen
+- All five parts fit on one screen, most urgent at the top, with a live countdown (days/hours) and a bar that empties as the due time approaches.
+- Colours: grayed out when more than a week away, red frame and text within 24 hours, red background when overdue.
+- **Skiftet** restarts the countdown for that part. A message confirms it, with **Fortryd** (undo) for 10 seconds.
+- **dag −1** moves the replacement back one day per tap, for when you forgot to register it (two taps, then **Skiftet**, means "replaced two days ago"). **I dag** clears it again.
+- Optional calendar notes: pick a calendar in *Indstillinger* and every replacement is written as `ypso: ampul skiftet 02-12-2026 18:30` on the day it happened.
+- Intervals are configurable in *Indstillinger*. Everything is stored on the phone (DataStore).
 
 ## Default intervals
 
@@ -49,7 +49,8 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 [`.github/workflows/android.yml`](.github/workflows/android.yml) builds the debug APK on every push to `master`/`main`, on pull requests and on manual runs (*Actions → Android build → Run workflow*).
 
-- Android lint runs too, but only reports (artifact `lint-report`) and does not fail the build.
+- Unit tests (`testDebugUnitTest`) must pass. Kotlin compiler errors are shown as annotations on the commit.
+- Android lint runs too, but only reports (artifact `reports`) and does not fail the build.
 - The APK is attached to each run as the artifact `ypsopump-reminder-debug-apk` (download it from the run summary page; GitHub delivers it as a zip).
 - Pushing a tag that starts with `v` (for example `git tag v0.1.0 && git push origin v0.1.0`) also creates a GitHub Release with the APK attached, which is the easiest way to download it on a phone.
 
@@ -57,16 +58,16 @@ The APK is signed with the debug key, so Android will ask you to allow installat
 
 ## Planned work
 
-1. Persist settings and replacement history locally (DataStore/Room).
-2. First-run setup: enter the last replacement date for each part.
-3. Schedule reliable Android reminders and request notification permission.
-4. Add Google OAuth and Google Calendar API integration, with explicit account consent.
-5. Add Danish/English localization, tests, accessibility checks and backup/export.
-6. Add contribution guidelines and a signed release build.
+1. Schedule reliable Android reminders/alarms (due within 24 hours, overdue) and request notification permission.
+2. Replacement history view and backup/export.
+3. Danish/English localization and accessibility checks.
+4. Raise targetSdk to 36 (needed for Google Play) and add a signed release build.
 
 ## Google Calendar
 
-Calendar integration is intentionally not stubbed with fake credentials. It requires a Google Cloud project, OAuth consent configuration, Android package/signing fingerprints and a properly scoped Calendar API authorization flow. Each replacement event should be created only after the user confirms a replacement.
+The app writes through Android's own calendar provider (`CalendarContract`), not the Google Calendar web API. In *Indstillinger*, tap **Giv adgang til kalenderen**, then choose a calendar listed under your Google account. Android's Google account sync then puts the note on [calendar.google.com](https://calendar.google.com/calendar/u/0/r). No Google Cloud project, OAuth client or API key is needed.
+
+Requirements: the Google account must be added on the phone with calendar sync turned on. Each note is a 15-minute event without reminders at the moment of the replacement, with the next due date in the description. **Fortryd** also deletes the note again.
 
 ## Safety and scope
 

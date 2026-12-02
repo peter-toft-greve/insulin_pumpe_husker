@@ -37,10 +37,14 @@ jobs:
       # The Android SDK (platforms, build-tools, accepted licenses) is preinstalled
       # on GitHub's ubuntu runners and exposed through ANDROID_HOME.
 
-      - name: Build debug APK
+      # Shows Kotlin compiler errors/warnings as annotations on the commit or PR.
+      - name: Register Kotlin problem matcher
+        run: echo "::add-matcher::.github/kotlin-problem-matcher.json"
+
+      - name: Build debug APK and run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
 
       # Lint is informational for now: it reports issues (see the lint-report artifact)
       # without blocking the APK, e.g. when Google Play raises the required targetSdk.
@@ -55,12 +59,14 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      - name: Upload lint report
+      - name: Upload lint and test reports
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: lint-report
-          path: app/build/reports/lint-results-debug.html
+          name: reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/
           if-no-files-found: ignore
 
   release:
