@@ -10,15 +10,19 @@ on:
 permissions:
   contents: read
 
+# Every push to master gets its own build that is never cancelled or skipped.
+# Only superseded pull request builds are cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     name: Build APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      apk_name: ${{ steps.apk.outputs.name }}
 
     steps:
       - name: Checkout
@@ -46,17 +50,28 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
 
-      # Lint is informational for now: it reports issues (see the lint-report artifact)
+      # Lint is informational for now: it reports issues (see the reports artifact)
       # without blocking the APK, e.g. when Google Play raises the required targetSdk.
       - name: Run Android lint
         continue-on-error: true
         run: ./gradlew --no-daemon lintDebug
 
-      - name: Upload debug APK
+      - name: Name APK after build number and commit
+        id: apk
+        run: |
+          name="ypsopump-reminder-build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "### APK: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Version 0.2.0-build.${GITHUB_RUN_NUMBER}, commit ${GITHUB_SHA::7}. Download it under *Artifacts* below." >> "$GITHUB_STEP_SUMMARY"
+
+      # archive: false uploads the .apk itself (no zip), so it can be installed straight away.
+      - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: ypsopump-reminder-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: dist/${{ steps.apk.outputs.name }}
+          archive: false
           if-no-files-found: error
 
       - name: Upload lint and test reports
@@ -78,17 +93,16 @@ jobs:
       contents: write
 
     steps:
-      - name: Download debug APK
+      - name: Download APK
         uses: actions/download-artifact@v8
         with:
-          name: ypsopump-reminder-debug-apk
+          name: ${{ needs.build.outputs.apk_name }}
           path: apk
 
       - name: Create release with APK
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mv apk/*.apk "apk/ypsopump-reminder-${GITHUB_REF_NAME}-debug.apk"
           gh release create "$GITHUB_REF_NAME" apk/*.apk \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \

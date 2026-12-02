@@ -47,14 +47,15 @@ The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### GitHub Actions
 
-[`.github/workflows/android.yml`](.github/workflows/android.yml) builds the debug APK on every push to `master`/`main`, on pull requests and on manual runs (*Actions → Android build → Run workflow*).
+[`.github/workflows/android.yml`](.github/workflows/android.yml) builds the app for **every push to `master`** (and `main`), for pull requests and on manual runs (*Actions → Android build → Run workflow*). Builds on `master` are never cancelled or skipped when you push again quickly; only superseded pull request builds are. (GitHub runs one build per push, for the newest commit in that push.)
 
+- The APK is uploaded as a plain `.apk` file (not a zip) named `ypsopump-reminder-build-<run number>-<commit>.apk`. Find it under *Artifacts* on the run's summary page.
+- The CI run number is used as `versionCode`, and the version (for example `0.2.0-build.12`) is shown at the bottom of *Indstillinger*.
 - Unit tests (`testDebugUnitTest`) must pass. Kotlin compiler errors are shown as annotations on the commit.
 - Android lint runs too, but only reports (artifact `reports`) and does not fail the build.
-- The APK is attached to each run as the artifact `ypsopump-reminder-debug-apk` (download it from the run summary page; GitHub delivers it as a zip).
-- Pushing a tag that starts with `v` (for example `git tag v0.1.0 && git push origin v0.1.0`) also creates a GitHub Release with the APK attached, which is the easiest way to download it on a phone.
+- Pushing a tag that starts with `v` (for example `git tag v0.2.0 && git push origin v0.2.0`) also creates a GitHub Release with the APK attached, which is the easiest way to download it on a phone.
 
-The APK is signed with the debug key, so Android will ask you to allow installation from unknown sources. A Play Store release would need a proper signing key.
+All builds are signed with the same debug key, [`app/debug.keystore`](app/debug.keystore), so a newer APK installs as an update over an older one and keeps your stored dates. The key is deliberately public (password `android`) and only meant for sideloading. A Play Store release would need a private signing key. APKs built before this key was added (build 1) were signed with a random key, so uninstall that version once before installing a new one.
 
 ## Planned work
 

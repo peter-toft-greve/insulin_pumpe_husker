@@ -6,6 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// On GitHub Actions every build gets the run number, so a newer APK always installs over an older one.
+val ciBuildNumber: Int? = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+
 android {
     namespace = "dk.ypsopump.reminder"
     compileSdk = 35
@@ -14,8 +17,20 @@ android {
         applicationId = "dk.ypsopump.reminder"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = ciBuildNumber ?: 1
+        versionName = "0.2.0" + (ciBuildNumber?.let { "-build.$it" } ?: "-local")
+    }
+
+    signingConfigs {
+        // A fixed, deliberately public debug key (committed to the repo) so that APKs from
+        // different CI runs and machines can be installed as updates without uninstalling
+        // (which would wipe the stored replacement dates). Not for Play Store releases.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -31,6 +46,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

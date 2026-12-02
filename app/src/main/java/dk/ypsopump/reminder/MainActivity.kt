@@ -455,6 +455,12 @@ private fun SettingsScreen(
             Text("Gem")
         }
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Annuller") }
+        Text(
+            "Version ${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodySmall,
+            color = GrayedOut,
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
     }
 }
 
