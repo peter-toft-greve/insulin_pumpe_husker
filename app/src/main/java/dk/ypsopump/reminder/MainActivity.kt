@@ -159,9 +159,10 @@ private fun PartList(
     modifier: Modifier = Modifier
 ) {
     // Re-evaluated every 20 seconds and whenever a part changes, so the countdown stays live.
-    val now by produceState(Instant.now(), parts) {
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(parts) {
         while (true) {
-            value = Instant.now()
+            now = Instant.now()
             delay(20_000)
         }
     }

@@ -50,12 +50,6 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
 
-      # Lint is informational for now: it reports issues (see the reports artifact)
-      # without blocking the APK, e.g. when Google Play raises the required targetSdk.
-      - name: Run Android lint
-        continue-on-error: true
-        run: ./gradlew --no-daemon lintDebug
-
       - name: Name APK after build number and commit
         id: apk
         run: |
@@ -73,6 +67,11 @@ jobs:
           path: dist/${{ steps.apk.outputs.name }}
           archive: false
           if-no-files-found: error
+
+      # Runs after the APK upload, so the APK is always available, but lint errors
+      # still fail the job (details in the reports artifact).
+      - name: Run Android lint
+        run: ./gradlew --no-daemon lintDebug
 
       - name: Upload lint and test reports
         if: always()
