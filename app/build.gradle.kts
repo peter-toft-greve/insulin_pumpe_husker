@@ -6,7 +6,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// On GitHub Actions every build gets the run number, so a newer APK always installs over an older one.
+// På GitHub Actions får hver bygning kørselsnummeret, så en nyere APK altid kan installeres oven på en ældre.
 val ciBuildNumber: Int? = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 
 android {
@@ -22,9 +22,9 @@ android {
     }
 
     signingConfigs {
-        // A fixed, deliberately public debug key (committed to the repo) so that APKs from
-        // different CI runs and machines can be installed as updates without uninstalling
-        // (which would wipe the stored replacement dates). Not for Play Store releases.
+        // En fast debug-nøgle, der med vilje er offentlig (ligger i repoet), så APK'er fra
+        // forskellige CI-kørsler og maskiner kan installeres som opdateringer uden at afinstallere
+        // (det ville slette de gemte skiftedatoer). Ikke til udgivelser i Play Butik.
         getByName("debug") {
             storeFile = file("debug.keystore")
             storePassword = "android"

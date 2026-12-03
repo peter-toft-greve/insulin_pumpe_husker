@@ -6,7 +6,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** The five consumables that have to be replaced regularly. */
+/** De fem forbrugsdele, der skal skiftes med faste mellemrum. */
 enum class PartType(val id: String, val displayName: String, val defaultIntervalDays: Int) {
     INFUSION_SET("infusion", "Infusionssæt", 3),
     AMPOULE("ampoule", "Ampul", 7),
@@ -14,7 +14,7 @@ enum class PartType(val id: String, val displayName: String, val defaultInterval
     BATTERY_CAP("cap", "Batterilåg", 90),
     SENSOR("sensor", "Sensor", 15);
 
-    /** Lower-case name used in sentences and calendar notes, e.g. "ampul". */
+    /** Navnet med små bogstaver til brug i sætninger og kalendernoter, fx "ampul". */
     val noun: String get() = displayName.lowercase(DANISH)
 }
 
@@ -23,7 +23,7 @@ enum class Urgency { UNKNOWN, OVERDUE, DUE_SOON, NORMAL, LATER }
 data class PartState(
     val type: PartType,
     val intervalDays: Int,
-    /** When the part was last replaced, or null if it has never been registered. */
+    /** Hvornår delen sidst blev skiftet, eller null hvis det aldrig er registreret. */
     val lastChanged: Instant?
 ) {
     fun nextChange(zone: ZoneId = ZoneId.systemDefault()): Instant? =
@@ -41,7 +41,7 @@ data class PartState(
         }
     }
 
-    /** 1.0 right after a replacement, falling to 0.0 when the part is due. */
+    /** 1,0 lige efter et skift, falder til 0,0 når delen skal skiftes. */
     fun remainingFraction(now: Instant): Float {
         val last = lastChanged ?: return 0f
         val next = nextChange() ?: return 0f
@@ -59,7 +59,7 @@ data class AppState(
     val calendar: SelectedCalendar?
 )
 
-/** Outcome of pressing "Skiftet", kept so the change can be undone. */
+/** Resultatet af et tryk på "Skift", gemt så skiftet kan fortrydes. */
 data class ChangeResult(
     val part: PartState,
     val previous: Instant?,
@@ -69,12 +69,32 @@ data class ChangeResult(
 
 val DANISH: Locale = Locale.forLanguageTag("da-DK")
 
-/** Upper limit for the "dag −1" button. */
+/** Øvre grænse for "dag −1" i topbjælken og for "Til næste skift" i Indstillinger. */
 const val MAX_DAYS_AGO = 365
 
-/** The current time moved [daysAgo] calendar days back (same time of day). */
+/** Største interval, der kan vælges i Indstillinger (feltet har plads til tre cifre). */
+const val MAX_INTERVAL_DAYS = 999
+
+/** Tidspunktet nu flyttet [daysAgo] kalenderdage tilbage (samme klokkeslæt). */
 fun changedAt(daysAgo: Int, now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Instant =
     now.atZone(zone).minusDays(daysAgo.toLong()).toInstant()
+
+/**
+ * Flytter [lastChanged] [days] kalenderdage, så næste skift kommer tilsvarende senere (positiv)
+ * eller tidligere (negativ). Bruges af +/− ved "Til næste skift" i Indstillinger.
+ * En del, der aldrig er registreret, regnes som skiftet nu. Resultatet holdes mellem
+ * [MAX_DAYS_AGO] dage siden og nu, så et skift aldrig kommer til at ligge i fremtiden.
+ */
+fun shiftLastChanged(
+    lastChanged: Instant?,
+    days: Int,
+    now: Instant = Instant.now(),
+    zone: ZoneId = ZoneId.systemDefault()
+): Instant {
+    val base = lastChanged ?: now
+    val shifted = base.atZone(zone).plusDays(days.toLong()).toInstant()
+    return shifted.coerceIn(changedAt(MAX_DAYS_AGO, now, zone), now)
+}
 
 private val calendarStampFormat = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm", DANISH)
 private val friendlyFormat = DateTimeFormatter.ofPattern("EEE d. MMM 'kl.' HH:mm", DANISH)
@@ -91,19 +111,26 @@ fun formatFriendly(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): Str
 fun formatFriendlyWithYear(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     friendlyFormatWithYear.format(instant.atZone(zone))
 
-/** "6 dage 23 t", "5 t 12 min", "40 min". Rounds up to whole minutes. */
+private const val SECONDS_PER_HOUR = 60L * 60
+private const val SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR
+
+/**
+ * Grov nedtælling med én enhed: hele dage, når der er mere end et døgn tilbage ("3 dage"),
+ * ellers hele timer ("5 timer"), og "under 1 time" i den sidste time.
+ * Dage og timer rundes til nærmeste hele tal.
+ */
 fun formatDuration(duration: Duration): String {
-    val totalMinutes = (duration.abs().seconds + 59) / 60
-    val days = totalMinutes / (24 * 60)
-    val hours = totalMinutes % (24 * 60) / 60
-    val minutes = totalMinutes % 60
-    val dayWord = if (days == 1L) "dag" else "dage"
+    val seconds = duration.abs().seconds
     return when {
-        days > 0 && hours > 0 -> "$days $dayWord $hours t"
-        days > 0 -> "$days $dayWord"
-        hours > 0 && minutes > 0 -> "$hours t $minutes min"
-        hours > 0 -> "$hours t"
-        else -> "$minutes min"
+        seconds > SECONDS_PER_DAY -> {
+            val days = (seconds + SECONDS_PER_DAY / 2) / SECONDS_PER_DAY
+            if (days == 1L) "1 dag" else "$days dage"
+        }
+        seconds >= SECONDS_PER_HOUR -> {
+            val hours = (seconds + SECONDS_PER_HOUR / 2) / SECONDS_PER_HOUR
+            if (hours == 1L) "1 time" else "$hours timer"
+        }
+        else -> "under 1 time"
     }
 }
 
@@ -113,7 +140,7 @@ fun countdownText(part: PartState, now: Instant): String {
 }
 
 fun detailText(part: PartState, now: Instant): String {
-    val next = part.nextChange() ?: return "Tryk »Skiftet«, når du skifter"
+    val next = part.nextChange() ?: return "Tryk »Skift«, når du skifter"
     return if (part.urgency(now) == Urgency.OVERDUE) {
         "Skulle skiftes ${formatFriendly(next)}"
     } else {
@@ -121,7 +148,7 @@ fun detailText(part: PartState, now: Instant): String {
     }
 }
 
-/** Title of the calendar note, e.g. "ypso: ampul skiftet 02-12-2026 18:30". */
+/** Titlen på kalendernoten, fx "ypso: ampul skiftet 02-12-2026 18:30". */
 fun calendarTitle(part: PartState, zone: ZoneId = ZoneId.systemDefault()): String =
     "ypso: ${part.type.noun} skiftet ${part.lastChanged?.let { formatStamp(it, zone) } ?: ""}".trim()
 

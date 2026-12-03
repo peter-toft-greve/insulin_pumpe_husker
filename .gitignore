@@ -11,13 +11,13 @@ captures/
 .externalNativeBuild/
 .cxx/
 
-# Local configuration (SDK path, signing secrets)
+# Lokal opsætning (sti til SDK, hemmelige signeringsnøgler)
 local.properties
 *.jks
 *.keystore
-# Shared, public debug key so CI builds can be installed over each other.
+# Fælles, offentlig debug-nøgle, så CI-bygninger kan installeres oven på hinanden.
 !app/debug.keystore
 
-# OS
+# Styresystem
 .DS_Store
 Thumbs.db

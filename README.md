@@ -1,75 +1,79 @@
 # YpsoPump Reminder
 
-[![Android build](https://github.com/peter-toft-greve/insulin_pumpe_husker/actions/workflows/android.yml/badge.svg)](https://github.com/peter-toft-greve/insulin_pumpe_husker/actions/workflows/android.yml)
+[![Android-bygning](https://github.com/peter-toft-greve/insulin_pumpe_husker/actions/workflows/android.yml/badge.svg)](https://github.com/peter-toft-greve/insulin_pumpe_husker/actions/workflows/android.yml)
 
-Open-source Android app concept for tracking recurring replacement dates for YpsoPump-related supplies.
+Open source-Android-app, der holder styr på, hvornår forbrugsdelene til en YpsoPump skal skiftes.
 
-## License
+## Licens
 
-BSD 3-Clause License. See [LICENSE](LICENSE).
+BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 
-## Features
+## Funktioner
 
-- All five parts fit on one screen, most urgent at the top, with a live countdown (days/hours) and a bar that empties as the due time approaches.
-- Colours: grayed out when more than a week away, red frame and text within 24 hours, red background when overdue.
-- **Skiftet** restarts the countdown for that part. A message confirms it, with **Fortryd** (undo) for 10 seconds.
-- **dag −1** moves the replacement back one day per tap, for when you forgot to register it (two taps, then **Skiftet**, means "replaced two days ago"). **I dag** clears it again.
-- Optional calendar notes: pick a calendar in *Indstillinger* and every replacement is written as `ypso: ampul skiftet 02-12-2026 18:30` on the day it happened.
-- Intervals are configurable in *Indstillinger*. Everything is stored on the phone (DataStore).
+- Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«).
+- Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
+- **Skift** starter nedtællingen forfra for den del. En besked bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder.
+- **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser den valgte dag, og **✕** går tilbage til i dag.
+- I *Indstillinger* har hver del to rækker med **−** og **+**:
+  - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
+  - **Til næste skift** flytter næste skift en dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. Næste skift kan højst ligge et helt interval ude, fordi et skift ikke kan ligge i fremtiden. Rettelser her skrives ikke i kalenderen.
+  - Ingenting gemmes, før du trykker **Gem**.
+- Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
+- Alt gemmes på telefonen (DataStore).
 
-## Default intervals
+## Standardintervaller
 
-| Part | Interval |
+| Del | Interval |
 |---|---:|
-| Infusionssæt | 3 days |
-| Ampul | 7 days |
-| Pumpebatteri | 30 days |
-| Batterilåg | 90 days |
-| Sensor | 15 days |
+| Infusionssæt | 3 dage |
+| Ampul | 7 dage |
+| Pumpebatteri | 30 dage |
+| Batterilåg | 90 dage |
+| Sensor | 15 dage |
 
-These are user-configurable defaults, not medical advice. Users should follow the instructions supplied with their device and consumables and advice from their healthcare team.
+Intervallerne er standardværdier, som du selv kan ændre. De er ikke medicinsk rådgivning. Følg vejledningen til din pumpe og dine forbrugsdele og rådene fra dit behandlerteam.
 
-## Build
+## Byg appen
 
 ### Android Studio
 
-Open this directory in Android Studio (a recent version with Android Gradle Plugin 8.7.3 support), allow Gradle sync, then run the `app` configuration on an Android device or emulator.
+Åbn mappen i Android Studio (en nyere version, der understøtter Android Gradle Plugin 8.7.3), lad Gradle synkronisere, og kør konfigurationen `app` på en Android-telefon eller en emulator.
 
-### Command line
+### Kommandolinje
 
-Requires JDK 17 and an Android SDK with platform 35 (set `ANDROID_HOME` or `sdk.dir` in `local.properties`):
+Kræver JDK 17 og et Android SDK med platform 35 (sæt `ANDROID_HOME` eller `sdk.dir` i `local.properties`):
 
 ```bash
 ./gradlew assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+APK'en lægges i `app/build/outputs/apk/debug/app-debug.apk`.
 
 ### GitHub Actions
 
-[`.github/workflows/android.yml`](.github/workflows/android.yml) builds the app for **every push to `master`** (and `main`), for pull requests and on manual runs (*Actions → Android build → Run workflow*). Builds on `master` are never cancelled or skipped when you push again quickly; only superseded pull request builds are. (GitHub runs one build per push, for the newest commit in that push.)
+[`.github/workflows/android.yml`](.github/workflows/android.yml) bygger appen ved **hvert push til `master`** (og `main`), ved pull requests og ved manuel kørsel (*Actions → Android-bygning → Run workflow*). Bygninger på `master` bliver aldrig annulleret eller sprunget over, selv om du pusher igen hurtigt. Kun forældede pull request-bygninger annulleres. GitHub bygger én gang pr. push, for det nyeste commit i pushet.
 
-- The APK is uploaded as a plain `.apk` file (not a zip) named `ypsopump-reminder-build-<run number>-<commit>.apk`. Find it under *Artifacts* on the run's summary page.
-- The CI run number is used as `versionCode`, and the version (for example `0.2.0-build.12`) is shown at the bottom of *Indstillinger*.
-- Unit tests (`testDebugUnitTest`) must pass. Kotlin compiler errors are shown as annotations on the commit.
-- Android lint runs after the APK is uploaded: the APK is always available, but lint errors fail the run (details in the artifact `reports`).
-- Pushing a tag that starts with `v` (for example `git tag v0.2.0 && git push origin v0.2.0`) also creates a GitHub Release with the APK attached, which is the easiest way to download it on a phone.
+- APK'en uploades som en almindelig `.apk`-fil (ikke en zip) med navnet `ypsopump-reminder-build-<kørselsnummer>-<commit>.apk`. Du finder den under *Artifacts* på kørslens oversigtsside.
+- Kørselsnummeret bruges som `versionCode`, og versionen (fx `0.2.0-build.12`) står nederst i *Indstillinger*.
+- Unit testene (`testDebugUnitTest`) skal bestå. Fejl fra Kotlin-compileren vises som annoteringer på commit'et.
+- Android lint kører, efter at APK'en er uploadet. APK'en kan altså altid hentes, men lint-fejl får kørslen til at fejle (detaljer i artefaktet `reports`).
+- Et push af et tag, der starter med `v` (fx `git tag v0.2.0 && git push origin v0.2.0`), opretter også en GitHub-release med APK'en vedhæftet. Det er den nemmeste måde at hente den på en telefon.
 
-All builds are signed with the same debug key, [`app/debug.keystore`](app/debug.keystore), so a newer APK installs as an update over an older one and keeps your stored dates. The key is deliberately public (password `android`) and only meant for sideloading. A Play Store release would need a private signing key. APKs built before this key was added (build 1) were signed with a random key, so uninstall that version once before installing a new one.
+Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/debug.keystore). En nyere APK installeres derfor som en opdatering oven på en ældre og beholder dine gemte datoer. Nøglen er offentlig med vilje (adgangskode `android`) og kun beregnet til at installere appen uden om Play Butik. En udgivelse i Play Butik kræver en privat signeringsnøgle. APK'er fra før nøglen blev tilføjet (build 1) er signeret med en tilfældig nøgle, så afinstallér den version én gang, før du installerer en ny.
 
-## Planned work
+## Planlagt
 
-1. Schedule reliable Android reminders/alarms (due within 24 hours, overdue) and request notification permission.
-2. Replacement history view and backup/export.
-3. Danish/English localization and accessibility checks.
-4. Raise targetSdk to 36 (needed for Google Play) and add a signed release build.
+1. Pålidelige påmindelser og alarmer i Android (inden for 24 timer og overskredet), inklusive tilladelse til notifikationer.
+2. Historik over skift samt backup og eksport.
+3. Tjek af tilgængelighed.
+4. Hæv targetSdk til 36 (kræves af Google Play) og tilføj en signeret release-bygning.
 
-## Google Calendar
+## Google Kalender
 
-The app writes through Android's own calendar provider (`CalendarContract`), not the Google Calendar web API. In *Indstillinger*, tap **Giv adgang til kalenderen**, then choose a calendar listed under your Google account. Android's Google account sync then puts the note on [calendar.google.com](https://calendar.google.com/calendar/u/0/r). No Google Cloud project, OAuth client or API key is needed.
+Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Google Calendars web-API. Tryk **Giv adgang til kalenderen** i *Indstillinger*, og vælg en kalender under din Google-konto. Androids synkronisering af Google-kontoen lægger så noten på [calendar.google.com](https://calendar.google.com/calendar/u/0/r). Der skal ikke bruges et Google Cloud-projekt, en OAuth-klient eller en API-nøgle.
 
-Requirements: the Google account must be added on the phone with calendar sync turned on. Each note is a 15-minute event without reminders at the moment of the replacement, with the next due date in the description. **Fortryd** also deletes the note again.
+Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed på 15 minutter uden påmindelser på tidspunktet for skiftet, med næste skift i beskrivelsen. **Fortryd** sletter også noten igen.
 
-## Safety and scope
+## Sikkerhed og afgrænsning
 
-This app is a reminder and record-keeping aid only. It does not control an insulin pump, calculate insulin doses, or replace manufacturer instructions or clinical advice. Do not rely on this starter version for medical-critical alarms.
+Appen er kun en hjælp til at huske og notere skift. Den styrer ikke en insulinpumpe, beregner ikke insulindoser og erstatter hverken producentens vejledning eller råd fra dit behandlerteam. Stol ikke på denne tidlige version til medicinsk kritiske alarmer.

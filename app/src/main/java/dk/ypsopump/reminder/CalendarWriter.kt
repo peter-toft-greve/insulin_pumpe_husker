@@ -10,7 +10,7 @@ import android.util.Log
 import java.time.Duration
 import java.time.ZoneId
 
-/** A calendar on the phone that the app may write to, e.g. a Google account calendar. */
+/** En kalender på telefonen, som appen må skrive i, fx en kalender under en Google-konto. */
 data class DeviceCalendar(
     val id: Long,
     val displayName: String,
@@ -28,9 +28,9 @@ data class DeviceCalendar(
 }
 
 /**
- * Writes notes to a calendar through Android's calendar provider. When the chosen calendar
- * belongs to a Google account, Android syncs the note to Google Calendar
- * (calendar.google.com), so no Google Cloud project or OAuth setup is needed.
+ * Skriver noter i en kalender gennem Androids kalenderudbyder. Når den valgte kalender hører til
+ * en Google-konto, synkroniserer Android noten til Google Kalender (calendar.google.com), så der
+ * ikke skal opsættes et Google Cloud-projekt eller OAuth.
  */
 object CalendarWriter {
     private const val TAG = "CalendarWriter"
@@ -42,7 +42,7 @@ object CalendarWriter {
         context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED
     }
 
-    /** Calendars the user may add events to, Google calendars first. */
+    /** Kalendere, som brugeren må tilføje begivenheder til, med Google-kalendere først. */
     fun listWritableCalendars(context: Context): List<DeviceCalendar> {
         if (!hasPermission(context)) return emptyList()
         val projection = arrayOf(
@@ -68,14 +68,14 @@ object CalendarWriter {
                 }
             }
         } catch (e: SecurityException) {
-            Log.w(TAG, "No calendar permission", e)
+            Log.w(TAG, "Ingen adgang til kalenderen", e)
         }
         return calendars.sortedWith(
             compareBy<DeviceCalendar> { !it.isGoogle }.thenBy { it.accountName }.thenBy { it.displayName }
         )
     }
 
-    /** Inserts "ypso: ampul skiftet 02-12-2026 18:30" and returns the event id, or null on failure. */
+    /** Indsætter "ypso: ampul skiftet 02-12-2026 18:30" og returnerer begivenhedens id, eller null ved fejl. */
     fun insertChangeNote(context: Context, calendarId: Long, part: PartState): Long? {
         val start = part.lastChanged ?: return null
         val values = ContentValues().apply {
@@ -92,7 +92,7 @@ object CalendarWriter {
                 ?.lastPathSegment
                 ?.toLongOrNull()
         } catch (e: Exception) {
-            Log.w(TAG, "Could not write calendar note", e)
+            Log.w(TAG, "Kunne ikke skrive kalendernote", e)
             null
         }
     }
@@ -102,7 +102,7 @@ object CalendarWriter {
             val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
             context.contentResolver.delete(uri, null, null)
         } catch (e: Exception) {
-            Log.w(TAG, "Could not delete calendar note $eventId", e)
+            Log.w(TAG, "Kunne ikke slette kalendernote $eventId", e)
         }
     }
 }

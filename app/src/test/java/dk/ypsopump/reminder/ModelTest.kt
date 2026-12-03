@@ -16,29 +16,47 @@ class ModelTest {
         PartState(type, interval, lastChanged)
 
     @Test
-    fun durationIsRoundedUpToWholeMinutes() {
+    fun countdownShowsWholeDaysAboveOneDayAndHoursBelow() {
+        // Mere end et døgn tilbage: kun dage, rundet til nærmeste hele dag.
         assertEquals("7 dage", formatDuration(Duration.ofDays(7).minusSeconds(20)))
-        assertEquals("1 dag 3 t", formatDuration(Duration.ofHours(27)))
-        assertEquals("5 t 12 min", formatDuration(Duration.ofMinutes(5 * 60 + 12)))
-        assertEquals("2 t", formatDuration(Duration.ofHours(2)))
-        assertEquals("40 min", formatDuration(Duration.ofMinutes(40)))
-        assertEquals("1 dag 3 t", formatDuration(Duration.ofHours(-27)))
+        assertEquals("2 dage", formatDuration(Duration.ofHours(37)))
+        assertEquals("1 dag", formatDuration(Duration.ofHours(30)))
+        assertEquals("1 dag", formatDuration(Duration.ofHours(24).plusMinutes(1)))
+        // Et døgn eller mindre: kun timer, rundet til nærmeste hele time.
+        assertEquals("24 timer", formatDuration(Duration.ofHours(24)))
+        assertEquals("24 timer", formatDuration(Duration.ofMinutes(23 * 60 + 40)))
+        assertEquals("5 timer", formatDuration(Duration.ofMinutes(5 * 60 + 12)))
+        assertEquals("1 time", formatDuration(Duration.ofMinutes(70)))
+        assertEquals("under 1 time", formatDuration(Duration.ofMinutes(40)))
+        // Overskredet tid vises på samme måde.
+        assertEquals("3 dage", formatDuration(Duration.ofHours(-70)))
+    }
+
+    @Test
+    fun countdownTextForUpcomingAndOverdueParts() {
+        val infusion = PartType.INFUSION_SET
+        // Skiftet for 2 dage og 5 timer siden med 3 dages interval: 19 timer tilbage.
+        val dueSoon = part(infusion, 3, now.minus(Duration.ofHours(53)))
+        assertEquals("om 19 timer", countdownText(dueSoon, now))
+        // Skiftet for 3 dage og 5 timer siden: 5 timer for sent.
+        val overdue = part(infusion, 3, now.minus(Duration.ofHours(77)))
+        assertEquals("5 timer for sent", countdownText(overdue, now))
     }
 
     @Test
     fun urgencyFollowsTheSpecification() {
         val infusion = PartType.INFUSION_SET
         assertEquals(Urgency.UNKNOWN, part(infusion, 3, null).urgency(now))
-        // Changed 1 day ago with a 3 day interval: 2 days left.
+        // Skiftet for 1 dag siden med 3 dages interval: 2 dage tilbage.
         assertEquals(Urgency.NORMAL, part(infusion, 3, now.minus(Duration.ofDays(1))).urgency(now))
-        // 23 hours left: red frame.
+        // 23 timer tilbage: rød ramme.
         assertEquals(
             Urgency.DUE_SOON,
             part(infusion, 3, now.minus(Duration.ofHours(49))).urgency(now)
         )
-        // Past due: red background.
+        // Overskredet: rød baggrund.
         assertEquals(Urgency.OVERDUE, part(infusion, 3, now.minus(Duration.ofDays(4))).urgency(now))
-        // More than a week left: grayed out.
+        // Mere end en uge tilbage: grå.
         assertEquals(Urgency.LATER, part(PartType.BATTERY_CAP, 90, now).urgency(now))
     }
 
@@ -51,9 +69,33 @@ class ModelTest {
         )
         assertEquals(now, changedAt(daysAgo = 0, now = now, zone = copenhagen))
 
-        // Ampoule changed two days ago with a 7 day interval: 5 days left.
+        // Ampul skiftet for to dage siden med 7 dages interval: 5 dage tilbage.
         val ampoule = part(PartType.AMPOULE, 7, twoDaysAgo)
         assertEquals("om 5 dage", countdownText(ampoule, now))
+    }
+
+    @Test
+    fun plusAndMinusMoveTheNextChangeOneDay() {
+        val twoDaysAgo = changedAt(daysAgo = 2, now = now, zone = copenhagen)
+        // "+" ved "Til næste skift": næste skift en dag senere.
+        val later = shiftLastChanged(twoDaysAgo, 1, now, copenhagen)
+        assertEquals(changedAt(1, now, copenhagen), later)
+        assertEquals("om 6 dage", countdownText(part(PartType.AMPOULE, 7, later), now))
+        // "−": næste skift en dag tidligere.
+        val earlier = shiftLastChanged(twoDaysAgo, -1, now, copenhagen)
+        assertEquals("om 4 dage", countdownText(part(PartType.AMPOULE, 7, earlier), now))
+    }
+
+    @Test
+    fun shiftingNeverPutsTheChangeInTheFuture() {
+        // Aldrig registreret: regnes som skiftet nu.
+        assertEquals(now, shiftLastChanged(null, 1, now, copenhagen))
+        assertEquals(changedAt(1, now, copenhagen), shiftLastChanged(null, -1, now, copenhagen))
+        // Skiftet for 10 timer siden: "+" stopper ved nu.
+        assertEquals(now, shiftLastChanged(now.minus(Duration.ofHours(10)), 1, now, copenhagen))
+        // Højst MAX_DAYS_AGO dage tilbage.
+        val earliest = changedAt(MAX_DAYS_AGO, now, copenhagen)
+        assertEquals(earliest, shiftLastChanged(earliest, -1, now, copenhagen))
     }
 
     @Test

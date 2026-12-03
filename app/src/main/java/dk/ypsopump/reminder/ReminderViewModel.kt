@@ -3,6 +3,7 @@ package dk.ypsopump.reminder
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -14,13 +15,13 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
     private val app = application
     private val repository = ReminderRepository(application)
 
-    /** Null until the stored data has been loaded. */
+    /** Null indtil de gemte data er indlæst. */
     val state: StateFlow<AppState?> = repository.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /**
-     * Restarts the countdown for [part] as if it was replaced [daysAgo] days ago (0 = now)
-     * and writes a calendar note on that day if a calendar is chosen.
+     * Starter nedtællingen forfra for [part], som om den blev skiftet for [daysAgo] dage siden
+     * (0 = nu), og skriver en kalendernote på den dag, hvis der er valgt en kalender.
      */
     suspend fun markChanged(part: PartState, calendar: SelectedCalendar?, daysAgo: Int): ChangeResult =
         withContext(Dispatchers.IO) {
@@ -43,7 +44,12 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun saveSettings(intervals: Map<PartType, Int>, calendar: SelectedCalendar?) {
-        viewModelScope.launch { repository.saveSettings(intervals, calendar) }
+    /** Rettelser fra Indstillinger skrives ikke i kalenderen; de er ikke nye skift. */
+    fun saveSettings(
+        intervals: Map<PartType, Int>,
+        calendar: SelectedCalendar?,
+        lastChanged: Map<PartType, Instant>
+    ) {
+        viewModelScope.launch { repository.saveSettings(intervals, calendar, lastChanged) }
     }
 }

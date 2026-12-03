@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "ypsopump")
 
-/** Stores replacement times, intervals and the chosen calendar on the device. */
+/** Gemmer skiftetidspunkter, intervaller og den valgte kalender på telefonen. */
 class ReminderRepository(private val context: Context) {
 
     private fun lastChangedKey(type: PartType) = longPreferencesKey("last_changed_${type.id}")
@@ -52,9 +52,18 @@ class ReminderRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveSettings(intervals: Map<PartType, Int>, calendar: SelectedCalendar?) {
+    /**
+     * Gemmer Indstillinger i én omgang. [lastChanged] indeholder kun de dele, hvor
+     * "Til næste skift" er flyttet med +/−.
+     */
+    suspend fun saveSettings(
+        intervals: Map<PartType, Int>,
+        calendar: SelectedCalendar?,
+        lastChanged: Map<PartType, Instant>
+    ) {
         context.dataStore.edit { prefs ->
             intervals.forEach { (type, days) -> prefs[intervalKey(type)] = days }
+            lastChanged.forEach { (type, instant) -> prefs[lastChangedKey(type)] = instant.toEpochMilli() }
             if (calendar == null) {
                 prefs.remove(calendarIdKey)
                 prefs.remove(calendarLabelKey)

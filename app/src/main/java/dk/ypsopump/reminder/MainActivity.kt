@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,8 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,10 +43,11 @@ import kotlinx.coroutines.withContext
 
 private val AlertRed = Color(0xFFC62828)
 private val GrayedOut = Color(0xFFA6A6A6)
+private val SettingsLabelWidth = 100.dp
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        // The UI is always light, so use dark status/navigation bar icons on every Android version.
+        // Appen er altid lys, så brug mørke ikoner i status- og navigationsbjælken på alle Android-versioner.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 android.graphics.Color.TRANSPARENT,
@@ -66,15 +72,46 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
+    // "dag −1" i topbjælken: hvor mange dage tilbage det næste "Skift" registreres.
+    var daysAgo by rememberSaveable { mutableIntStateOf(0) }
+    // Glem et halvt færdigt "dag −1"-valg efter to minutter uden tryk.
+    LaunchedEffect(daysAgo) {
+        if (daysAgo > 0) {
+            delay(120_000)
+            daysAgo = 0
+        }
+    }
+
     BackHandler(enabled = showSettings) { showSettings = false }
 
     Scaffold(
         topBar = {
-            TopBar(
-                title = if (showSettings) "Indstillinger" else "YpsoPump Reminder",
-                showSettingsButton = !showSettings,
-                onSettings = { showSettings = true }
-            )
+            if (showSettings) {
+                TopBar(title = { TopBarTitle("Indstillinger") })
+            } else {
+                TopBar(
+                    title = {
+                        if (daysAgo == 0) TopBarTitle("YpsoPump Reminder") else BackdateTitle(daysAgo)
+                    },
+                    actions = {
+                        if (daysAgo > 0) {
+                            IconButton(onClick = { daysAgo = 0 }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Tilbage til i dag")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { daysAgo = (daysAgo + 1).coerceAtMost(MAX_DAYS_AGO) },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text("dag −1")
+                        }
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Indstillinger")
+                        }
+                    }
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
@@ -83,15 +120,20 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
             current == null -> Box(Modifier.fillMaxSize().padding(padding))
             showSettings -> SettingsScreen(
                 state = current,
-                onSave = { intervals, calendar -> viewModel.saveSettings(intervals, calendar) },
+                onSave = { intervals, calendar, lastChanged ->
+                    viewModel.saveSettings(intervals, calendar, lastChanged)
+                },
                 onBack = { showSettings = false },
                 modifier = Modifier.padding(padding)
             )
             else -> PartList(
                 parts = current.parts,
-                onChanged = { part, daysAgo ->
+                daysAgo = daysAgo,
+                onChanged = { part ->
+                    val back = daysAgo
+                    daysAgo = 0
                     scope.launch {
-                        val result = viewModel.markChanged(part, current.calendar, daysAgo)
+                        val result = viewModel.markChanged(part, current.calendar, back)
                         snackbarHostState.currentSnackbarData?.dismiss()
                         val answer = snackbarHostState.showSnackbar(
                             message = changeMessage(result),
@@ -126,39 +168,69 @@ private fun changeMessage(result: ChangeResult): String {
 }
 
 @Composable
-private fun TopBar(title: String, showSettingsButton: Boolean, onSettings: () -> Unit) {
+private fun TopBar(
+    title: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
     Surface(shadowElevation = 2.dp) {
         Row(
-            // targetSdk 35 forces edge-to-edge on Android 15+, so keep the bar below the status bar.
+            // targetSdk 35 tvinger kant-til-kant på Android 15+, så hold bjælken under statusbjælken.
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .height(56.dp)
                 .padding(start = 16.dp, end = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            if (showSettingsButton) {
-                IconButton(onClick = onSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Indstillinger")
-                }
-            }
+            Box(Modifier.weight(1f)) { title() }
+            actions()
         }
     }
 }
 
+@Composable
+private fun TopBarTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleLarge,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+/** Vises i stedet for appens navn, mens "dag −1" er aktiv, så man kan se, hvilken dag der bruges. */
+@Composable
+private fun BackdateTitle(daysAgo: Int) {
+    Column {
+        Text(
+            if (daysAgo == 1) "Skift i går" else "Skift for $daysAgo dage siden",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            formatFriendly(changedAt(daysAgo)),
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 /**
- * The five parts, most urgent first. The cards share the available height so everything is
- * visible without scrolling; only on very short screens (e.g. landscape) does the list scroll.
+ * De fem dele, mest presserende øverst. Kortene deler den ledige højde, så alt kan ses uden at
+ * scrolle; kun på meget lave skærme (fx liggende) kan listen scrolles.
  */
 @Composable
 private fun PartList(
     parts: List<PartState>,
-    onChanged: (part: PartState, daysAgo: Int) -> Unit,
+    daysAgo: Int,
+    onChanged: (part: PartState) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Re-evaluated every 20 seconds and whenever a part changes, so the countdown stays live.
+    // Opdateres hvert 20. sekund, og når en del ændres, så nedtællingen holdes ajour.
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(parts) {
         while (true) {
@@ -186,7 +258,8 @@ private fun PartList(
                     PartCard(
                         part = part,
                         now = now,
-                        onChanged = { daysAgo -> onChanged(part, daysAgo) },
+                        daysAgo = daysAgo,
+                        onChanged = { onChanged(part) },
                         modifier = Modifier.fillMaxWidth().height(cardHeight)
                     )
                 }
@@ -196,25 +269,17 @@ private fun PartList(
 }
 
 /**
- * One part. "dag −1" moves the replacement time one day back per tap (for when you forgot to
- * register it), "Skiftet" registers it, and "I dag" clears the offset again.
+ * Én del. "Skift" registrerer skiftet nu, eller [daysAgo] dage tilbage, når der er trykket på
+ * "dag −1" i topbjælken (til når man har glemt at registrere det).
  */
 @Composable
 private fun PartCard(
     part: PartState,
     now: Instant,
-    onChanged: (daysAgo: Int) -> Unit,
+    daysAgo: Int,
+    onChanged: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var daysAgo by rememberSaveable { mutableIntStateOf(0) }
-    // Forget a half-finished "dag −1" selection after two minutes without taps.
-    LaunchedEffect(daysAgo) {
-        if (daysAgo > 0) {
-            delay(120_000)
-            daysAgo = 0
-        }
-    }
-
     val urgency = part.urgency(now)
     val overdue = urgency == Urgency.OVERDUE
     val colors = MaterialTheme.colorScheme
@@ -253,12 +318,14 @@ private fun PartCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    // Navn og nedtælling har samme skriftstørrelse.
                     Text(
                         part.type.displayName,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = mainText,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         countdownText(part, now),
@@ -268,70 +335,26 @@ private fun PartCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (daysAgo > 0) {
-                        Text(
-                            "Registreres: ${formatFriendly(changedAt(daysAgo, now))}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (overdue) Color.White else colors.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    } else {
-                        Text(
-                            detailText(part, now),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = detailColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        detailText(part, now),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = detailColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Button(
+                    onClick = onChanged,
+                    colors = if (overdue) {
+                        ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = AlertRed)
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    },
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                    modifier = Modifier.height(40.dp)
                 ) {
-                    Button(
-                        onClick = {
-                            onChanged(daysAgo)
-                            daysAgo = 0
-                        },
-                        colors = if (overdue) {
-                            ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = AlertRed)
-                        } else {
-                            ButtonDefaults.buttonColors()
-                        },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text(if (daysAgo == 0) "Skiftet" else "Skiftet −$daysAgo d")
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val smallColor = if (overdue) Color.White else colors.primary
-                        if (daysAgo > 0) {
-                            TextButton(
-                                onClick = { daysAgo = 0 },
-                                colors = ButtonDefaults.textButtonColors(contentColor = smallColor),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                modifier = Modifier.height(30.dp)
-                            ) {
-                                Text("I dag")
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = { daysAgo = (daysAgo + 1).coerceAtMost(MAX_DAYS_AGO) },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = smallColor),
-                            border = BorderStroke(1.dp, smallColor.copy(alpha = 0.6f)),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("dag −1")
-                        }
-                    }
+                    Text(if (daysAgo == 0) "Skift" else "Skift −$daysAgo d")
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -348,16 +371,23 @@ private fun PartCard(
 @Composable
 private fun SettingsScreen(
     state: AppState,
-    onSave: (Map<PartType, Int>, SelectedCalendar?) -> Unit,
+    onSave: (Map<PartType, Int>, SelectedCalendar?, Map<PartType, Instant>) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    // Kladder: intet gemmes, før der trykkes "Gem".
     val intervalTexts = remember(state.parts) {
         mutableStateMapOf<PartType, String>().apply {
             state.parts.forEach { put(it.type, it.intervalDays.toString()) }
         }
     }
+    val lastChangedDraft = remember(state.parts) {
+        mutableStateMapOf<PartType, Instant?>().apply {
+            state.parts.forEach { put(it.type, it.lastChanged) }
+        }
+    }
+    var now by remember { mutableStateOf(Instant.now()) }
     var selectedCalendar by remember(state.calendar) { mutableStateOf(state.calendar) }
     var hasPermission by remember { mutableStateOf(CalendarWriter.hasPermission(context)) }
     var calendars by remember { mutableStateOf<List<DeviceCalendar>?>(null) }
@@ -382,18 +412,23 @@ private fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Udskiftningsintervaller", style = MaterialTheme.typography.titleMedium)
+        Text("Dele", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "»Mellem skift« er antal dage mellem hvert skift. »Til næste skift« flytter næste " +
+                "skift én dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen.",
+            style = MaterialTheme.typography.bodySmall
+        )
         PartType.entries.forEach { type ->
-            val text = intervalTexts[type].orEmpty()
-            OutlinedTextField(
-                value = text,
-                onValueChange = { input -> intervalTexts[type] = input.filter(Char::isDigit).take(3) },
-                label = { Text(type.displayName) },
-                suffix = { Text("dage") },
-                singleLine = true,
-                isError = (text.toIntOrNull() ?: 0) <= 0,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
+            PartSettings(
+                type = type,
+                intervalText = intervalTexts[type].orEmpty(),
+                onIntervalText = { intervalTexts[type] = it },
+                lastChanged = lastChangedDraft[type],
+                onShift = { days ->
+                    now = Instant.now()
+                    lastChangedDraft[type] = shiftLastChanged(lastChangedDraft[type], days, now)
+                },
+                now = now
             )
         }
 
@@ -401,7 +436,7 @@ private fun SettingsScreen(
 
         Text("Google Kalender", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Når du trykker »Skiftet«, skrives fx »ypso: ampul skiftet 02-12-2026 18:30« i den " +
+            "Når du trykker »Skift«, skrives fx »ypso: ampul skiftet 02-12-2026 18:30« i den " +
                 "valgte kalender. Vælg en kalender under din Google-konto, så kommer noten også " +
                 "på calendar.google.com.",
             style = MaterialTheme.typography.bodySmall
@@ -447,7 +482,12 @@ private fun SettingsScreen(
 
         Button(
             onClick = {
-                onSave(intervals, selectedCalendar)
+                // Gem kun de skiftetidspunkter, der faktisk er flyttet med +/−.
+                val original = state.parts.associate { it.type to it.lastChanged }
+                val moved = PartType.entries.mapNotNull { type ->
+                    lastChangedDraft[type]?.takeIf { it != original[type] }?.let { type to it }
+                }.toMap()
+                onSave(intervals, selectedCalendar, moved)
                 onBack()
             },
             enabled = allValid,
@@ -461,6 +501,107 @@ private fun SettingsScreen(
             style = MaterialTheme.typography.bodySmall,
             color = GrayedOut,
             modifier = Modifier.align(Alignment.CenterHorizontally)
+        )
+    }
+}
+
+/**
+ * Indstillinger for én del: "Mellem skift" (intervallet) og "Til næste skift", begge med −/+.
+ * "Til næste skift" bruger intervallet, som det står i feltet lige nu.
+ */
+@Composable
+private fun PartSettings(
+    type: PartType,
+    intervalText: String,
+    onIntervalText: (String) -> Unit,
+    lastChanged: Instant?,
+    onShift: (days: Int) -> Unit,
+    now: Instant
+) {
+    val interval = intervalText.toIntOrNull() ?: 0
+    val preview = PartState(type, interval.coerceAtLeast(1), lastChanged)
+    val earliest = changedAt(MAX_DAYS_AGO, now)
+    val name = type.displayName
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Mellem skift",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.width(SettingsLabelWidth)
+            )
+            StepButton("−", "$name: interval én dag kortere", enabled = interval > 1) {
+                onIntervalText((interval - 1).toString())
+            }
+            OutlinedTextField(
+                value = intervalText,
+                onValueChange = { input -> onIntervalText(input.filter(Char::isDigit).take(3)) },
+                suffix = { Text("dage") },
+                singleLine = true,
+                isError = interval <= 0,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "$name: dage mellem skift" }
+            )
+            StepButton("+", "$name: interval én dag længere", enabled = interval < MAX_INTERVAL_DAYS) {
+                onIntervalText((interval + 1).toString())
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Til næste skift",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.width(SettingsLabelWidth)
+            )
+            StepButton(
+                "−",
+                "$name: næste skift én dag tidligere",
+                enabled = lastChanged == null || lastChanged > earliest
+            ) { onShift(-1) }
+            Column(
+                Modifier.weight(1f).padding(horizontal = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    countdownText(preview, now),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    preview.nextChange()?.let { formatFriendly(it) } ?: "Tryk +, hvis den er skiftet nu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
+                )
+            }
+            // Et skift kan ikke ligge i fremtiden, så "+" stopper, når delen regnes som skiftet nu.
+            StepButton(
+                "+",
+                "$name: næste skift én dag senere",
+                enabled = lastChanged == null || lastChanged < now
+            ) { onShift(1) }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.semantics { contentDescription = description }
+    ) {
+        Text(
+            symbol,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.clearAndSetSemantics { }
         )
     }
 }
