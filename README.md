@@ -74,6 +74,8 @@ Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Go
 
 Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed på 15 minutter uden påmindelser på tidspunktet for skiftet, med næste skift i beskrivelsen. **Fortryd** sletter også noten igen.
 
+Listen over kalendere hentes fra telefonen. Den opdaterer sig selv, når du vender tilbage til appen, og når Android har synkroniseret. **Opdater** beder Android synkronisere Google-kalenderne med det samme. Kalendere, du kun må se og ikke ændre, fx en kalender du abonnerer på eller har fået delt til læsning, vises gråt med »Kun læseadgang«, fordi appen ikke kan skrive i dem. Står der »Synkroniseres ikke« ved en kalender, når noterne ikke frem til calendar.google.com, før du slår *Synkroniser* til for kalenderen i Google Kalender-appen.
+
 ## Sikkerhed og afgrænsning
 
 Appen er kun en hjælp til at huske og notere skift. Den styrer ikke en insulinpumpe, beregner ikke insulindoser og erstatter hverken producentens vejledning eller råd fra dit behandlerteam. Stol ikke på denne tidlige version til medicinsk kritiske alarmer.

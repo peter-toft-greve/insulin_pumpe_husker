@@ -34,6 +34,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -391,13 +393,33 @@ private fun SettingsScreen(
     var selectedCalendar by remember(state.calendar) { mutableStateOf(state.calendar) }
     var hasPermission by remember { mutableStateOf(CalendarWriter.hasPermission(context)) }
     var calendars by remember { mutableStateOf<List<DeviceCalendar>?>(null) }
+    var reloadKey by remember { mutableIntStateOf(0) }
+    var syncMessage by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted -> hasPermission = granted.values.all { it } }
 
-    LaunchedEffect(hasPermission) {
+    // Hent kalenderlisten igen, når man vender tilbage til appen (fx efter at have oprettet en
+    // kalender eller givet adgang i telefonens indstillinger) ...
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasPermission = CalendarWriter.hasPermission(context)
+        reloadKey++
+    }
+    // ... og når Android melder om ændringer i kalenderne, fx efter en synkronisering.
+    DisposableEffect(hasPermission) {
+        val stop: () -> Unit = if (hasPermission) {
+            CalendarWriter.observeChanges(context) { reloadKey++ }
+        } else {
+            {}
+        }
+        onDispose { stop() }
+    }
+    LaunchedEffect(hasPermission, reloadKey) {
         if (hasPermission) {
-            calendars = withContext(Dispatchers.IO) { CalendarWriter.listWritableCalendars(context) }
+            // En synkronisering giver mange ændringer på kort tid; saml dem til én genindlæsning.
+            if (calendars != null) delay(500)
+            calendars = withContext(Dispatchers.IO) { CalendarWriter.listCalendars(context) }
         }
     }
 
@@ -472,10 +494,40 @@ private fun SettingsScreen(
                         title = calendar.displayName,
                         subtitle = calendar.accountName.takeIf { it.isNotBlank() && it != calendar.displayName },
                         selected = selectedCalendar?.id == calendar.id,
+                        enabled = calendar.canWrite,
+                        warning = when {
+                            !calendar.canWrite -> "Kun læseadgang – appen kan ikke skrive her"
+                            calendar.isGoogle && !calendar.syncEvents ->
+                                "Synkroniseres ikke – slå »Synkroniser« til i Google Kalender-appen"
+                            else -> null
+                        },
                         onClick = { selectedCalendar = SelectedCalendar(calendar.id, calendar.label) }
                     )
                 }
             }
+            OutlinedButton(
+                onClick = {
+                    syncMessage = "Synkroniserer …"
+                    scope.launch {
+                        val accounts = withContext(Dispatchers.IO) { CalendarWriter.requestSync(context) }
+                        syncMessage = if (accounts == 0) {
+                            "Fandt ingen konti at synkronisere."
+                        } else {
+                            "Synkronisering startet. Listen opdaterer sig selv, når telefonen er færdig."
+                        }
+                        reloadKey++
+                    }
+                }
+            ) {
+                Text("Opdater")
+            }
+            syncMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            Text(
+                "Mangler en kalender? Tryk »Opdater«. Kalendere, du kun må se og ikke ændre, " +
+                    "fx en kalender du abonnerer på, kan appen ikke skrive i.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         HorizontalDivider()
@@ -611,21 +663,31 @@ private fun CalendarOption(
     title: String,
     subtitle: String?,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    warning: String? = null
 ) {
+    val textColor = if (enabled) Color.Unspecified else GrayedOut
     Row(
         Modifier
             .fillMaxWidth()
-            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .selectable(selected = selected, enabled = enabled, onClick = onClick, role = Role.RadioButton)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = selected, onClick = null)
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
         Spacer(Modifier.width(8.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = textColor)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = textColor)
+            }
+            if (warning != null) {
+                Text(
+                    warning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled) AlertRed else GrayedOut
+                )
             }
         }
     }
