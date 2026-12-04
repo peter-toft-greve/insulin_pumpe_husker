@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
 import android.util.Log
-import java.time.Duration
 import java.time.ZoneId
 
 /** En kalender på telefonen, fx en kalender under en Google-konto. */
@@ -25,7 +24,9 @@ data class DeviceCalendar(
     /** Androids adgangsniveau, fx CalendarContract.Calendars.CAL_ACCESS_OWNER. */
     val accessLevel: Int,
     /** Falsk, når kalenderen ikke synkroniseres; så når noterne ikke frem til calendar.google.com. */
-    val syncEvents: Boolean
+    val syncEvents: Boolean,
+    /** Falsk, når kalenderen er skjult (uden flueben) i Google Kalender-appen; så vises noterne ikke dér. */
+    val visible: Boolean = true
 ) {
     val isGoogle: Boolean get() = accountType == GOOGLE_ACCOUNT_TYPE
 
@@ -42,7 +43,8 @@ data class DeviceCalendar(
 
 /** Resultatet af at skrive en kalendernote. */
 sealed interface NoteResult {
-    data class Written(val eventId: Long, val calendarName: String) : NoteResult
+    /** [hidden]: kalenderen er skjult i Google Kalender-appen, så noten ikke kan ses dér. */
+    data class Written(val eventId: Long, val calendarName: String, val hidden: Boolean) : NoteResult
 
     /** [reason] er en sætningsrest på dansk med lille begyndelsesbogstav, klar til en besked. */
     data class Failed(val reason: String) : NoteResult
@@ -55,7 +57,6 @@ sealed interface NoteResult {
  */
 object CalendarWriter {
     private const val TAG = "CalendarWriter"
-    private val NOTE_LENGTH: Duration = Duration.ofMinutes(15)
 
     val PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
 
@@ -87,7 +88,8 @@ object CalendarWriter {
             CalendarContract.Calendars.ACCOUNT_NAME,
             CalendarContract.Calendars.ACCOUNT_TYPE,
             CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
-            CalendarContract.Calendars.SYNC_EVENTS
+            CalendarContract.Calendars.SYNC_EVENTS,
+            CalendarContract.Calendars.VISIBLE
         )
         val calendars = mutableListOf<DeviceCalendar>()
         try {
@@ -101,7 +103,8 @@ object CalendarWriter {
                         accountName = cursor.getString(2).orEmpty(),
                         accountType = cursor.getString(3).orEmpty(),
                         accessLevel = cursor.getInt(4),
-                        syncEvents = cursor.getInt(5) == 1
+                        syncEvents = cursor.getInt(5) == 1,
+                        visible = cursor.getInt(6) == 1
                     )
                 }
             }
@@ -206,7 +209,8 @@ object CalendarWriter {
             put(CalendarContract.Events.TITLE, calendarTitle(part))
             put(CalendarContract.Events.DESCRIPTION, calendarDescription(part))
             put(CalendarContract.Events.DTSTART, start.toEpochMilli())
-            put(CalendarContract.Events.DTEND, start.plus(NOTE_LENGTH).toEpochMilli())
+            // Noten har ingen varighed (0 minutter); den markerer kun tidspunktet for skiftet.
+            put(CalendarContract.Events.DTEND, start.toEpochMilli())
             put(CalendarContract.Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
             put(CalendarContract.Events.HAS_ALARM, 0)
         }
@@ -223,7 +227,7 @@ object CalendarWriter {
             if (calendar.accountType != CalendarContract.ACCOUNT_TYPE_LOCAL && calendar.accountName.isNotBlank()) {
                 syncNow(Account(calendar.accountName, calendar.accountType))
             }
-            NoteResult.Written(eventId, calendar.displayName)
+            NoteResult.Written(eventId, calendar.displayName, hidden = calendar.isGoogle && !calendar.visible)
         } catch (e: Exception) {
             Log.w(TAG, "Kunne ikke skrive kalendernote", e)
             NoteResult.Failed("fejl fra telefonens kalender (${e.javaClass.simpleName}).")

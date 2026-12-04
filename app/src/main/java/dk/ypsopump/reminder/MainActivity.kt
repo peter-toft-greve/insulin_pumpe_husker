@@ -148,8 +148,8 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                             message = changeMessage(result),
                             actionLabel = "Fortryd",
                             // En kalenderfejl bliver stående (med ✕), så der er tid til at læse den.
-                            withDismissAction = result.calendarError != null,
-                            duration = if (result.calendarError != null) {
+                            withDismissAction = result.needsAttention,
+                            duration = if (result.needsAttention) {
                                 SnackbarDuration.Indefinite
                             } else {
                                 SnackbarDuration.Long
@@ -182,11 +182,17 @@ private fun changeMessage(result: ChangeResult): String {
     }
     val base = "${part.type.displayName} skiftet$changed. Næste skift$next$leftText."
     return when {
+        result.calendarEventId != null && result.calendarHidden ->
+            "$base\nNoteret i kalenderen »${result.calendarName}«, men den er skjult i Google " +
+                "Kalender-appen. Sæt flueben ved den i appens menu for at se noterne."
         result.calendarEventId != null -> "$base\nNoteret i kalenderen »${result.calendarName}«."
         result.calendarError != null -> "$base\nIkke noteret i kalenderen: ${result.calendarError}"
         else -> base
     }
 }
+
+/** Kalendernoten mangler eller kan ikke ses, så beskeden skal blive stående. */
+private val ChangeResult.needsAttention: Boolean get() = calendarError != null || calendarHidden
 
 private fun undoMessage(result: ChangeResult): String {
     val note = if (result.calendarEventId != null) " Kalendernoten er slettet." else ""
@@ -523,6 +529,8 @@ private fun SettingsScreen(
                             !calendar.canWrite -> "Kun læseadgang – appen kan ikke skrive her"
                             calendar.isGoogle && !calendar.syncEvents ->
                                 "Synkroniseres ikke – slå »Synkroniser« til i Google Kalender-appen"
+                            calendar.isGoogle && !calendar.visible ->
+                                "Skjult i Google Kalender – sæt flueben ved kalenderen i appens menu for at se noterne"
                             else -> null
                         },
                         onClick = { selectedCalendar = SelectedCalendar(calendar.id, calendar.label) }

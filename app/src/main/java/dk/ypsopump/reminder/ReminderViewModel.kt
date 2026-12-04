@@ -34,6 +34,7 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
                 previous = part.lastChanged,
                 calendarEventId = (note as? NoteResult.Written)?.eventId,
                 calendarName = (note as? NoteResult.Written)?.calendarName,
+                calendarHidden = (note as? NoteResult.Written)?.hidden == true,
                 calendarError = (note as? NoteResult.Failed)?.reason
             )
         }

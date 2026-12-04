@@ -67,6 +67,8 @@ data class ChangeResult(
     val calendarEventId: Long? = null,
     /** Navnet på kalenderen, noten blev skrevet i. */
     val calendarName: String? = null,
+    /** Kalenderen er skjult i Google Kalender-appen, så noten ikke kan ses dér. */
+    val calendarHidden: Boolean = false,
     /** Hvorfor noten ikke blev skrevet, når der er valgt en kalender. */
     val calendarError: String? = null
 )

@@ -72,13 +72,13 @@ Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/d
 
 Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Google Calendars web-API. Tryk **Giv adgang til kalenderen** i *Indstillinger*, og vælg en kalender under din Google-konto. Androids synkronisering af Google-kontoen lægger så noten på [calendar.google.com](https://calendar.google.com/calendar/u/0/r). Der skal ikke bruges et Google Cloud-projekt, en OAuth-klient eller en API-nøgle.
 
-Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed på 15 minutter uden påmindelser på tidspunktet for skiftet, med næste skift i beskrivelsen. **Fortryd** sletter også noten igen.
+Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed uden varighed (0 minutter) og uden påmindelser på tidspunktet for skiftet, med næste skift i beskrivelsen. **Fortryd** sletter også noten igen.
 
 Før noten skrives, tjekker appen, at den valgte kalender stadig findes på telefonen, at appen må skrive i den, og at den synkroniseres. Bagefter slår den noten op igen og beder Google-kontoen synkronisere med det samme. Beskeden efter **Skift** siger enten »Noteret i kalenderen »navn««, eller hvorfor noten ikke blev skrevet. Den sidste besked bliver stående, til du lukker den. Har du valgt en kalender, der siden er forsvundet fra telefonen, står det med rødt i *Indstillinger*.
 
 Google Kalender-appen har en indstilling under *Indstillinger → Generelt*, der bestemmer, om andre apps må se dine Google-kalendere gennem Android (»Share Google Calendar data with other apps« på engelsk). Er den slået fra, kan andre apps, også denne, ikke få adgang til dine Google Kalender-data. Se [Googles vejledning](https://support.google.com/calendar/answer/16089827).
 
-Listen over kalendere hentes fra telefonen. Den opdaterer sig selv, når du vender tilbage til appen, og når Android har synkroniseret. **Opdater** beder Android synkronisere Google-kalenderne med det samme. Kalendere, du kun må se og ikke ændre, fx en kalender du abonnerer på eller har fået delt til læsning, vises gråt med »Kun læseadgang«, fordi appen ikke kan skrive i dem. Står der »Synkroniseres ikke« ved en kalender, når noterne ikke frem til calendar.google.com, før du slår *Synkroniser* til for kalenderen i Google Kalender-appen.
+Listen over kalendere hentes fra telefonen. Den opdaterer sig selv, når du vender tilbage til appen, og når Android har synkroniseret. **Opdater** beder Android synkronisere Google-kalenderne med det samme. Kalendere, du kun må se og ikke ændre, fx en kalender du abonnerer på eller har fået delt til læsning, vises gråt med »Kun læseadgang«, fordi appen ikke kan skrive i dem. Står der »Synkroniseres ikke« ved en kalender, når noterne ikke frem til calendar.google.com, før du slår *Synkroniser* til for kalenderen i Google Kalender-appen. Står der »Skjult i Google Kalender«, bliver noterne skrevet, men Google Kalender-appen viser dem først, når du sætter flueben ved kalenderen i appens menu.
 
 ## Sikkerhed og afgrænsning
 
