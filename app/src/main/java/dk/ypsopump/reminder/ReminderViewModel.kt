@@ -38,7 +38,8 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
             repository.setLastChanged(part.type, changedAt)
             val updated = part.copy(lastChanged = changedAt)
             refreshReminder()
-            val note = calendar?.let { CalendarWriter.insertChangeNote(app, it.id, updated) }
+            val minutes = repository.state.first().noteMinutes
+            val note = calendar?.let { CalendarWriter.insertChangeNote(app, it.id, updated, minutes) }
             ChangeResult(
                 part = updated,
                 previous = part.lastChanged,
@@ -57,17 +58,28 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    /** Rettelser fra Indstillinger skrives ikke i kalenderen; de er ikke nye skift. */
-    fun saveSettings(
-        intervals: Map<PartType, Int>,
-        calendar: SelectedCalendar?,
-        lastChanged: Map<PartType, Instant>,
-        reminder: ReminderSettings
-    ) {
+    /** Delenes rettelser fra Indstillinger. De skrives ikke i kalenderen; de er ikke nye skift. */
+    fun saveSettings(intervals: Map<PartType, Int>, lastChanged: Map<PartType, Instant>) {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.saveSettings(intervals, calendar, lastChanged, reminder)
-            Reminders.schedule(app, reminder)
+            repository.saveSettings(intervals, lastChanged)
             refreshReminder()
+        }
+    }
+
+    // Kalender, notens varighed og påmindelse gemmes, så snart de vælges, og huskes derefter.
+
+    fun saveCalendar(calendar: SelectedCalendar?) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setCalendar(calendar) }
+    }
+
+    fun saveNoteMinutes(minutes: Int) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setNoteMinutes(minutes) }
+    }
+
+    fun saveReminder(reminder: ReminderSettings) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setReminder(reminder)
+            Reminders.schedule(app, reminder)
         }
     }
 

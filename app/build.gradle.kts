@@ -6,8 +6,28 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// På GitHub Actions får hver bygning kørselsnummeret, så en nyere APK altid kan installeres oven på en ældre.
+// På GitHub Actions får hver bygning kørselsnummeret som versionCode, så en nyere APK altid kan
+// installeres oven på en ældre.
 val ciBuildNumber: Int? = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+
+// Versionsnavnet styres af git-tags. Tagget release/0.3.0 (eller v0.3.0) giver "0.3.0". Commits
+// efter et tag giver fx "0.3.0-2-g1a2b3c4" (2 commits efter tagget, commit 1a2b3c4), og
+// ikke-committede ændringer giver "-dirty". Uden tags bliver det "0.0.0-<commit>".
+val gitDescribe: String? = runCatching {
+    providers.exec {
+        commandLine(
+            "git", "describe", "--tags", "--match", "release/*", "--match", "v[0-9]*", "--always", "--dirty"
+        )
+        isIgnoreExitValue = true
+    }.standardOutput.asText.get().trim()
+}.getOrNull()?.takeIf { it.isNotEmpty() }
+
+fun versionNameFrom(describe: String?): String = when {
+    describe == null -> "0.0.0-ukendt"
+    describe.startsWith("release/") -> describe.removePrefix("release/")
+    describe.startsWith("v") -> describe.removePrefix("v")
+    else -> "0.0.0-$describe"
+}
 
 android {
     namespace = "dk.ypsopump.reminder"
@@ -18,7 +38,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = ciBuildNumber ?: 1
-        versionName = "0.2.0" + (ciBuildNumber?.let { "-build.$it" } ?: "-local")
+        versionName = versionNameFrom(gitDescribe)
     }
 
     signingConfigs {

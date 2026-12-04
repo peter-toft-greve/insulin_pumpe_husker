@@ -166,6 +166,16 @@ class ModelTest {
     }
 
     @Test
+    fun noteLengthIsOneOfTheChoices() {
+        assertEquals(listOf(1, 15, 60), NOTE_MINUTES_CHOICES)
+        assertEquals(15, noteMinutesOrDefault(15))
+        assertEquals(60, noteMinutesOrDefault(60))
+        // Intet gemt endnu, eller en ugyldig værdi: 1 minut.
+        assertEquals(1, noteMinutesOrDefault(null))
+        assertEquals(1, noteMinutesOrDefault(30))
+    }
+
+    @Test
     fun unknownPartHasNoNextChange() {
         assertNull(part(PartType.SENSOR, 15, null).nextChange())
         assertEquals("Ikke registreret", countdownText(part(PartType.SENSOR, 15, null), now))

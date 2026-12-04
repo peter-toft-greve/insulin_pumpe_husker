@@ -27,6 +27,7 @@ class ReminderRepository(private val context: Context) {
     private val calendarLabelKey = stringPreferencesKey("calendar_label")
     private val reminderEnabledKey = booleanPreferencesKey("reminder_enabled")
     private val reminderMinuteKey = intPreferencesKey("reminder_minute")
+    private val noteMinutesKey = intPreferencesKey("calendar_note_minutes")
 
     val state: Flow<AppState> = context.dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
@@ -45,7 +46,8 @@ class ReminderRepository(private val context: Context) {
                 reminder = ReminderSettings(
                     enabled = prefs[reminderEnabledKey] ?: false,
                     minuteOfDay = prefs[reminderMinuteKey] ?: DEFAULT_REMINDER_MINUTE
-                )
+                ),
+                noteMinutes = noteMinutesOrDefault(prefs[noteMinutesKey])
             )
         }
 
@@ -60,20 +62,19 @@ class ReminderRepository(private val context: Context) {
     }
 
     /**
-     * Gemmer Indstillinger i én omgang. [lastChanged] indeholder kun de dele, hvor
-     * "Til næste skift" er flyttet med +/−.
+     * Gemmer delenes rettelser fra Indstillinger, når der trykkes "Gem". [lastChanged] indeholder
+     * kun de dele, hvor "Til næste skift" er flyttet med +/−.
      */
-    suspend fun saveSettings(
-        intervals: Map<PartType, Int>,
-        calendar: SelectedCalendar?,
-        lastChanged: Map<PartType, Instant>,
-        reminder: ReminderSettings
-    ) {
+    suspend fun saveSettings(intervals: Map<PartType, Int>, lastChanged: Map<PartType, Instant>) {
         context.dataStore.edit { prefs ->
-            prefs[reminderEnabledKey] = reminder.enabled
-            prefs[reminderMinuteKey] = reminder.minuteOfDay
             intervals.forEach { (type, days) -> prefs[intervalKey(type)] = days }
             lastChanged.forEach { (type, instant) -> prefs[lastChangedKey(type)] = instant.toEpochMilli() }
+        }
+    }
+
+    /** Den valgte kalender gemmes med det samme, så valget huskes. Null = skriv ikke i kalender. */
+    suspend fun setCalendar(calendar: SelectedCalendar?) {
+        context.dataStore.edit { prefs ->
             if (calendar == null) {
                 prefs.remove(calendarIdKey)
                 prefs.remove(calendarLabelKey)
@@ -81,6 +82,17 @@ class ReminderRepository(private val context: Context) {
                 prefs[calendarIdKey] = calendar.id
                 prefs[calendarLabelKey] = calendar.label
             }
+        }
+    }
+
+    suspend fun setNoteMinutes(minutes: Int) {
+        context.dataStore.edit { prefs -> prefs[noteMinutesKey] = noteMinutesOrDefault(minutes) }
+    }
+
+    suspend fun setReminder(reminder: ReminderSettings) {
+        context.dataStore.edit { prefs ->
+            prefs[reminderEnabledKey] = reminder.enabled
+            prefs[reminderMinuteKey] = reminder.minuteOfDay
         }
     }
 }

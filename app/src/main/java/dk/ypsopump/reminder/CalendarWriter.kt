@@ -13,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.CalendarContract
 import android.util.Log
+import java.time.Duration
 import java.time.ZoneId
 
 /** En kalender på telefonen, fx en kalender under en Google-konto. */
@@ -182,11 +183,12 @@ object CalendarWriter {
     }
 
     /**
-     * Indsætter "ypso: ampul skiftet 02-12-2026 18:30" i kalenderen [calendarId]. Kalenderen
+     * Indsætter "ypso: ampul skiftet 02-12-2026 18:30" i kalenderen [calendarId] som en begivenhed
+     * på [minutes] minutter, der starter på skiftetidspunktet. Kalenderen
      * tjekkes først, og noten slås op igen bagefter, så appen kun siger "noteret", når noten
      * faktisk ligger i kalenderen. Ellers fortæller resultatet hvorfor.
      */
-    fun insertChangeNote(context: Context, calendarId: Long, part: PartState): NoteResult {
+    fun insertChangeNote(context: Context, calendarId: Long, part: PartState, minutes: Int): NoteResult {
         val start = part.lastChanged ?: return NoteResult.Failed("delen har ingen skiftedato.")
         if (!hasPermission(context)) {
             return NoteResult.Failed("appen har ikke adgang til kalenderen. Giv adgang i Indstillinger.")
@@ -209,8 +211,7 @@ object CalendarWriter {
             put(CalendarContract.Events.TITLE, calendarTitle(part))
             put(CalendarContract.Events.DESCRIPTION, calendarDescription(part))
             put(CalendarContract.Events.DTSTART, start.toEpochMilli())
-            // Noten har ingen varighed (0 minutter); den markerer kun tidspunktet for skiftet.
-            put(CalendarContract.Events.DTEND, start.toEpochMilli())
+            put(CalendarContract.Events.DTEND, start.plus(Duration.ofMinutes(minutes.toLong())).toEpochMilli())
             put(CalendarContract.Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
             put(CalendarContract.Events.HAS_ALARM, 0)
         }

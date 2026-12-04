@@ -3,7 +3,8 @@ name: Android-bygning
 on:
   push:
     branches: [master, main]
-    tags: ["v*"]
+    # Et tag som release/0.3.0 (eller v0.3.0) bygger versionen 0.3.0 og udgiver en GitHub-release.
+    tags: ["release/*", "v*"]
   pull_request:
   workflow_dispatch:
 
@@ -23,10 +24,14 @@ jobs:
     timeout-minutes: 30
     outputs:
       apk_name: ${{ steps.apk.outputs.name }}
+      version: ${{ steps.apk.outputs.version }}
 
     steps:
+      # Hele historikken med tags, så Gradle kan finde versionen med git describe.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Valider Gradle wrapper
         uses: gradle/actions/wrapper-validation@v5
@@ -50,15 +55,20 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
 
-      - name: Navngiv APK efter kørselsnummer og commit
+      # Versionen kommer fra git-tagget via Gradle; Android-bygningen skriver den i output-metadata.json.
+      - name: Navngiv APK efter version
         id: apk
         run: |
-          name="ypsopump-reminder-build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}.apk"
+          outputs=app/build/outputs/apk/debug
+          version=$(jq -r '.elements[0].versionName // empty' "$outputs/output-metadata.json")
+          version=${version:-build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}}
+          name="ypsopump-reminder-${version}.apk"
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/$name"
+          cp "$outputs/app-debug.apk" "dist/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "### APK: \`$name\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "Version 0.2.0-build.${GITHUB_RUN_NUMBER}, commit ${GITHUB_SHA::7}. Hent den under *Artifacts* nedenfor." >> "$GITHUB_STEP_SUMMARY"
+          echo "Version ${version} (versionCode ${GITHUB_RUN_NUMBER}), commit ${GITHUB_SHA::7}. Hent den under *Artifacts* nedenfor." >> "$GITHUB_STEP_SUMMARY"
 
       # archive: false uploader selve .apk-filen (ingen zip), så den kan installeres med det samme.
       - name: Upload APK
@@ -85,7 +95,7 @@ jobs:
 
   release:
     name: Udgiv GitHub-release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/release/') || startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -101,8 +111,9 @@ jobs:
       - name: Opret release med APK
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           gh release create "$GITHUB_REF_NAME" apk/*.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "$GITHUB_REF_NAME" \
+            --title "YpsoPump Reminder $VERSION" \
             --generate-notes

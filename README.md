@@ -17,7 +17,8 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 - I *Indstillinger* har hver del sin egen ramme med to rækker med **−** og **+**:
   - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
   - **Til næste skift** flytter næste skift en dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. Næste skift kan højst ligge et helt interval ude, fordi et skift ikke kan ligge i fremtiden. Rettelser her skrives ikke i kalenderen.
-  - Ingenting gemmes, før du trykker **Gem**.
+  - Ændringer af delene gemmes først, når du trykker **Gem**. **Annuller** glemmer dem.
+- Påmindelse, kalender og kalendernotens varighed gemmes, så snart du vælger dem, og vises igen, næste gang du åbner *Indstillinger*. Under »Google Kalender« står det gemte valg, fx »Valgt: »ypso«, noter på 15 min.«.
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
 - Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
 - Alt gemmes på telefonen (DataStore).
@@ -54,11 +55,31 @@ APK'en lægges i `app/build/outputs/apk/debug/app-debug.apk`.
 
 [`.github/workflows/android.yml`](.github/workflows/android.yml) bygger appen ved **hvert push til `master`** (og `main`), ved pull requests og ved manuel kørsel (*Actions → Android-bygning → Run workflow*). Bygninger på `master` bliver aldrig annulleret eller sprunget over, selv om du pusher igen hurtigt. Kun forældede pull request-bygninger annulleres. GitHub bygger én gang pr. push, for det nyeste commit i pushet.
 
-- APK'en uploades som en almindelig `.apk`-fil (ikke en zip) med navnet `ypsopump-reminder-build-<kørselsnummer>-<commit>.apk`. Du finder den under *Artifacts* på kørslens oversigtsside.
-- Kørselsnummeret bruges som `versionCode`, og versionen (fx `0.2.0-build.12`) står nederst i *Indstillinger*.
+- APK'en uploades som en almindelig `.apk`-fil (ikke en zip) med versionen i navnet, fx `ypsopump-reminder-0.3.0.apk`. Du finder den under *Artifacts* på kørslens oversigtsside.
+- Versionen kommer fra git-tags (se [Versioner](#versioner)) og står nederst i *Indstillinger*. Kørselsnummeret bruges som `versionCode`.
 - Unit testene (`testDebugUnitTest`) skal bestå. Fejl fra Kotlin-compileren vises som annoteringer på commit'et.
 - Android lint kører, efter at APK'en er uploadet. APK'en kan altså altid hentes, men lint-fejl får kørslen til at fejle (detaljer i artefaktet `reports`).
-- Et push af et tag, der starter med `v` (fx `git tag v0.2.0 && git push origin v0.2.0`), opretter også en GitHub-release med APK'en vedhæftet. Det er den nemmeste måde at hente den på en telefon.
+- Et push af et tag som `release/0.3.0` (eller `v0.3.0`) bygger den version og opretter en GitHub-release med APK'en vedhæftet. Det er den nemmeste måde at hente den på en telefon.
+
+### Versioner
+
+Versionen styres af git-tags af formen `release/X.Y.Z` (eller `vX.Y.Z`). Gradle finder den med `git describe`:
+
+| Bygget fra | Version |
+|---|---|
+| Commit'et med tagget `release/0.3.0` | `0.3.0` |
+| 2 commits efter tagget | `0.3.0-2-g1a2b3c4` (commit `1a2b3c4`) |
+| Ikke-committede ændringer (lokalt) | fx `0.3.0-dirty` |
+| Ingen tags | `0.0.0-<commit>` |
+
+Sådan udgiver du en ny version (annoteret tag på det commit, du vil udgive):
+
+```bash
+git tag -a release/0.4.0 -m "YpsoPump Reminder 0.4.0"
+git push origin release/0.4.0
+```
+
+`versionCode` er stadig GitHub Actions' kørselsnummer, så en nyere bygning altid kan installeres oven på en ældre, uanset versionsnavnet. Lokale bygninger får `versionCode` 1.
 
 Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/debug.keystore). En nyere APK installeres derfor som en opdatering oven på en ældre og beholder dine gemte datoer. Nøglen er offentlig med vilje (adgangskode `android`) og kun beregnet til at installere appen uden om Play Butik. En udgivelse i Play Butik kræver en privat signeringsnøgle. APK'er fra før nøglen blev tilføjet (build 1) er signeret med en tilfældig nøgle, så afinstallér den version én gang, før du installerer en ny.
 
@@ -84,7 +105,7 @@ Reglen dækker hele døgnet frem i stedet for fx 12 timer. Med en fast grænse p
 
 Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Google Calendars web-API. Tryk **Giv adgang til kalenderen** i *Indstillinger*, og vælg en kalender under din Google-konto. Androids synkronisering af Google-kontoen lægger så noten på [calendar.google.com](https://calendar.google.com/calendar/u/0/r). Der skal ikke bruges et Google Cloud-projekt, en OAuth-klient eller en API-nøgle.
 
-Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed uden varighed (0 minutter) og uden påmindelser på tidspunktet for skiftet, med næste skift i beskrivelsen. **Fortryd** sletter også noten igen.
+Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed uden påmindelser, der starter på tidspunktet for skiftet, med næste skift i beskrivelsen. Under kalenderlisten i *Indstillinger* vælger du, om noten varer 1, 15 eller 60 minutter (standard 1 minut). **Fortryd** sletter også noten igen.
 
 Før noten skrives, tjekker appen, at den valgte kalender stadig findes på telefonen, at appen må skrive i den, og at den synkroniseres. Bagefter slår den noten op igen og beder Google-kontoen synkronisere med det samme. Beskeden efter **Skift** siger enten »Noteret i kalenderen »navn««, eller hvorfor noten ikke blev skrevet. Den sidste besked bliver stående, til du lukker den. Har du valgt en kalender, der siden er forsvundet fra telefonen, står det med rødt i *Indstillinger*.
 

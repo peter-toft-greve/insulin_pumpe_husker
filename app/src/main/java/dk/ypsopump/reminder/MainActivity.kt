@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -132,9 +133,10 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
             current == null -> Box(Modifier.fillMaxSize().padding(padding))
             showSettings -> SettingsScreen(
                 state = current,
-                onSave = { intervals, calendar, lastChanged, reminder ->
-                    viewModel.saveSettings(intervals, calendar, lastChanged, reminder)
-                },
+                onSave = { intervals, lastChanged -> viewModel.saveSettings(intervals, lastChanged) },
+                onCalendar = viewModel::saveCalendar,
+                onNoteMinutes = viewModel::saveNoteMinutes,
+                onReminder = viewModel::saveReminder,
                 onBack = { showSettings = false },
                 modifier = Modifier.padding(padding)
             )
@@ -410,12 +412,16 @@ private fun PartCard(
 @Composable
 private fun SettingsScreen(
     state: AppState,
-    onSave: (Map<PartType, Int>, SelectedCalendar?, Map<PartType, Instant>, ReminderSettings) -> Unit,
+    onSave: (Map<PartType, Int>, Map<PartType, Instant>) -> Unit,
+    onCalendar: (SelectedCalendar?) -> Unit,
+    onNoteMinutes: (Int) -> Unit,
+    onReminder: (ReminderSettings) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    // Kladder: intet gemmes, før der trykkes "Gem".
+    // Kladder for delene: de gemmes først, når der trykkes "Gem". Kalender, notens varighed og
+    // påmindelse gemmes derimod, så snart de vælges, og vises fra det gemte (state).
     val intervalTexts = remember(state.parts) {
         mutableStateMapOf<PartType, String>().apply {
             state.parts.forEach { put(it.type, it.intervalDays.toString()) }
@@ -427,7 +433,7 @@ private fun SettingsScreen(
         }
     }
     var now by remember { mutableStateOf(Instant.now()) }
-    var selectedCalendar by remember(state.calendar) { mutableStateOf(state.calendar) }
+    val selectedCalendar = state.calendar
     var hasPermission by remember { mutableStateOf(CalendarWriter.hasPermission(context)) }
     var calendars by remember { mutableStateOf<List<DeviceCalendar>?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
@@ -437,7 +443,6 @@ private fun SettingsScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted -> hasPermission = granted.values.all { it } }
 
-    var reminderDraft by remember(state.reminder) { mutableStateOf(state.reminder) }
     var canNotify by remember { mutableStateOf(Reminders.canNotify(context)) }
     var canAlarmExactly by remember { mutableStateOf(Reminders.canAlarmExactly(context)) }
     // Efter et afslag viser Android ikke spørgsmålet igen; så åbnes telefonens indstillinger i stedet.
@@ -496,7 +501,8 @@ private fun SettingsScreen(
         Text("Dele", style = MaterialTheme.typography.titleMedium)
         Text(
             "»Mellem skift« er antal dage mellem hvert skift. »Til næste skift« flytter næste " +
-                "skift én dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen.",
+                "skift én dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. " +
+                "Ændringer af delene gemmes, når du trykker »Gem« nederst.",
             style = MaterialTheme.typography.bodySmall
         )
         PartType.entries.forEach { type ->
@@ -516,9 +522,9 @@ private fun SettingsScreen(
         HorizontalDivider()
 
         ReminderSection(
-            reminder = reminderDraft,
+            reminder = state.reminder,
             onChange = { changed ->
-                reminderDraft = changed
+                onReminder(changed)
                 if (changed.enabled && !canNotify) askForNotifications()
             },
             canNotify = canNotify,
@@ -550,11 +556,21 @@ private fun SettingsScreen(
                 )
             }
         } else {
+            // Det gemte valg, så man kan se, hvad appen bruger, også før listen er hentet.
+            Text(
+                if (selectedCalendar == null) {
+                    "Valgt: skriv ikke i kalender"
+                } else {
+                    "Valgt: »${selectedCalendar.label}«, noter på ${state.noteMinutes} min."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             CalendarOption(
                 title = "Skriv ikke i kalender",
                 subtitle = null,
                 selected = selectedCalendar == null,
-                onClick = { selectedCalendar = null }
+                onClick = { onCalendar(null) }
             )
             val found = calendars
             when {
@@ -578,7 +594,7 @@ private fun SettingsScreen(
                                 "Skjult i Google Kalender – sæt flueben ved kalenderen i appens menu for at se noterne"
                             else -> null
                         },
-                        onClick = { selectedCalendar = SelectedCalendar(calendar.id, calendar.label) }
+                        onClick = { onCalendar(SelectedCalendar(calendar.id, calendar.label)) }
                     )
                 }
             }
@@ -587,10 +603,13 @@ private fun SettingsScreen(
             if (missing != null) {
                 Text(
                     "Den valgte kalender »${missing.label}« findes ikke længere på telefonen, så appen " +
-                        "kan ikke skrive i den. Vælg en anden kalender, og tryk »Gem«.",
+                        "kan ikke skrive i den. Vælg en anden kalender.",
                     style = MaterialTheme.typography.bodySmall,
                     color = AlertRed
                 )
+            }
+            if (selectedCalendar != null) {
+                NoteLengthChoice(minutes = state.noteMinutes, onChange = onNoteMinutes)
             }
             OutlinedButton(
                 onClick = {
@@ -621,6 +640,12 @@ private fun SettingsScreen(
 
         HorizontalDivider()
 
+        Text(
+            "Påmindelse, kalender og notens varighed gemmes, så snart du vælger dem. »Gem« og " +
+                "»Annuller« gælder kun ændringer af delene øverst.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Button(
             onClick = {
                 // Gem kun de skiftetidspunkter, der faktisk er flyttet med +/−.
@@ -628,7 +653,7 @@ private fun SettingsScreen(
                 val moved = PartType.entries.mapNotNull { type ->
                     lastChangedDraft[type]?.takeIf { it != original[type] }?.let { type to it }
                 }.toMap()
-                onSave(intervals, selectedCalendar, moved, reminderDraft)
+                onSave(intervals, moved)
                 onBack()
             },
             enabled = allValid,
@@ -835,6 +860,27 @@ private fun StepButton(symbol: String, description: String, enabled: Boolean, on
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.clearAndSetSemantics { }
         )
+    }
+}
+
+/** Kalendernotens varighed: 1, 15 eller 60 minutter fra skiftetidspunktet. */
+@Composable
+private fun NoteLengthChoice(minutes: Int, onChange: (Int) -> Unit) {
+    Text("Notens varighed i kalenderen", style = MaterialTheme.typography.bodyMedium)
+    Row(Modifier.fillMaxWidth().selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
+        NOTE_MINUTES_CHOICES.forEach { choice ->
+            Row(
+                Modifier
+                    .weight(1f)
+                    .selectable(selected = choice == minutes, onClick = { onChange(choice) }, role = Role.RadioButton)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = choice == minutes, onClick = null)
+                Spacer(Modifier.width(4.dp))
+                Text("$choice min.", style = MaterialTheme.typography.bodyLarge)
+            }
+        }
     }
 }
 

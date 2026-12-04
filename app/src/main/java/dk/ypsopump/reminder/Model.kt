@@ -78,10 +78,22 @@ const val REMINDER_STEP_MINUTES = 30
 
 private const val MINUTES_PER_DAY = 24 * 60
 
+/** De varigheder, en kalendernote kan have, i minutter. */
+val NOTE_MINUTES_CHOICES = listOf(1, 15, 60)
+
+/** Standardvarighed for en kalendernote: 1 minut, så den kun markerer tidspunktet. */
+const val DEFAULT_NOTE_MINUTES = 1
+
+/** [minutes], hvis det er et af valgene i [NOTE_MINUTES_CHOICES], ellers standardvarigheden. */
+fun noteMinutesOrDefault(minutes: Int?): Int =
+    minutes?.takeIf { it in NOTE_MINUTES_CHOICES } ?: DEFAULT_NOTE_MINUTES
+
 data class AppState(
     val parts: List<PartState>,
     val calendar: SelectedCalendar?,
-    val reminder: ReminderSettings = ReminderSettings()
+    val reminder: ReminderSettings = ReminderSettings(),
+    /** Kalendernotens varighed i minutter, et af [NOTE_MINUTES_CHOICES]. */
+    val noteMinutes: Int = DEFAULT_NOTE_MINUTES
 )
 
 /** Resultatet af et tryk på "Skift", gemt så skiftet kan fortrydes. */
