@@ -40,6 +40,14 @@ data class DeviceCalendar(
     }
 }
 
+/** Resultatet af at skrive en kalendernote. */
+sealed interface NoteResult {
+    data class Written(val eventId: Long, val calendarName: String) : NoteResult
+
+    /** [reason] er en sætningsrest på dansk med lille begyndelsesbogstav, klar til en besked. */
+    data class Failed(val reason: String) : NoteResult
+}
+
 /**
  * Skriver noter i en kalender gennem Androids kalenderudbyder. Når den valgte kalender hører til
  * en Google-konto, synkroniserer Android noten til Google Kalender (calendar.google.com), så der
@@ -59,7 +67,19 @@ object CalendarWriter {
      * Alle kalendere på telefonen: først dem, appen kan skrive i, og Google-kalendere før andre.
      * Kalendere med kun læseadgang kommer med, så Indstillinger kan vise, hvorfor de ikke kan vælges.
      */
-    fun listCalendars(context: Context): List<DeviceCalendar> {
+    fun listCalendars(context: Context): List<DeviceCalendar> =
+        queryCalendars(context, null, null).sortedWith(
+            compareBy<DeviceCalendar> { !it.canWrite }
+                .thenBy { !it.isGoogle }
+                .thenBy { it.accountName }
+                .thenBy { it.displayName }
+        )
+
+    /** Kalenderen med [id], eller null hvis den ikke (længere) findes på telefonen. */
+    fun findCalendar(context: Context, id: Long): DeviceCalendar? =
+        queryCalendars(context, "${CalendarContract.Calendars._ID} = ?", arrayOf(id.toString())).firstOrNull()
+
+    private fun queryCalendars(context: Context, selection: String?, args: Array<String>?): List<DeviceCalendar> {
         if (!hasPermission(context)) return emptyList()
         val projection = arrayOf(
             CalendarContract.Calendars._ID,
@@ -72,7 +92,7 @@ object CalendarWriter {
         val calendars = mutableListOf<DeviceCalendar>()
         try {
             context.contentResolver.query(
-                CalendarContract.Calendars.CONTENT_URI, projection, null, null, null
+                CalendarContract.Calendars.CONTENT_URI, projection, selection, args, null
             )?.use { cursor ->
                 while (cursor.moveToNext()) {
                     calendars += DeviceCalendar(
@@ -88,12 +108,7 @@ object CalendarWriter {
         } catch (e: SecurityException) {
             Log.w(TAG, "Ingen adgang til kalenderen", e)
         }
-        return calendars.sortedWith(
-            compareBy<DeviceCalendar> { !it.canWrite }
-                .thenBy { !it.isGoogle }
-                .thenBy { it.accountName }
-                .thenBy { it.displayName }
-        )
+        return calendars
     }
 
     /**
@@ -120,15 +135,24 @@ object CalendarWriter {
                     }
                 }
             }
-            val extras = Bundle().apply {
-                putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
-                putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
-            }
-            accounts.forEach { ContentResolver.requestSync(it, CalendarContract.AUTHORITY, extras) }
+            accounts.forEach { syncNow(it) }
             accounts.size
         } catch (e: Exception) {
             Log.w(TAG, "Kunne ikke starte synkronisering af kalendere", e)
             0
+        }
+    }
+
+    /** Beder Android synkronisere kalenderne for [account] med det samme. */
+    private fun syncNow(account: Account) {
+        val extras = Bundle().apply {
+            putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true)
+            putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+        }
+        try {
+            ContentResolver.requestSync(account, CalendarContract.AUTHORITY, extras)
+        } catch (e: Exception) {
+            Log.w(TAG, "Kunne ikke starte synkronisering af ${account.type}", e)
         }
     }
 
@@ -154,9 +178,29 @@ object CalendarWriter {
         }
     }
 
-    /** Indsætter "ypso: ampul skiftet 02-12-2026 18:30" og returnerer begivenhedens id, eller null ved fejl. */
-    fun insertChangeNote(context: Context, calendarId: Long, part: PartState): Long? {
-        val start = part.lastChanged ?: return null
+    /**
+     * Indsætter "ypso: ampul skiftet 02-12-2026 18:30" i kalenderen [calendarId]. Kalenderen
+     * tjekkes først, og noten slås op igen bagefter, så appen kun siger "noteret", når noten
+     * faktisk ligger i kalenderen. Ellers fortæller resultatet hvorfor.
+     */
+    fun insertChangeNote(context: Context, calendarId: Long, part: PartState): NoteResult {
+        val start = part.lastChanged ?: return NoteResult.Failed("delen har ingen skiftedato.")
+        if (!hasPermission(context)) {
+            return NoteResult.Failed("appen har ikke adgang til kalenderen. Giv adgang i Indstillinger.")
+        }
+        val calendar = findCalendar(context, calendarId)
+            ?: return NoteResult.Failed(
+                "den valgte kalender findes ikke længere på telefonen. Vælg en kalender igen i Indstillinger."
+            )
+        if (!calendar.canWrite) {
+            return NoteResult.Failed("appen må ikke skrive i »${calendar.displayName}« (kun læseadgang).")
+        }
+        if (calendar.isGoogle && !calendar.syncEvents) {
+            return NoteResult.Failed(
+                "»${calendar.displayName}« synkroniseres ikke. Slå »Synkroniser« til for kalenderen " +
+                    "i Google Kalender-appen."
+            )
+        }
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)
             put(CalendarContract.Events.TITLE, calendarTitle(part))
@@ -167,14 +211,34 @@ object CalendarWriter {
             put(CalendarContract.Events.HAS_ALARM, 0)
         }
         return try {
-            context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+            val eventId = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
                 ?.lastPathSegment
                 ?.toLongOrNull()
+                ?: return NoteResult.Failed("telefonens kalender afviste noten.")
+            if (eventCalendar(context, eventId) != calendarId) {
+                deleteEvent(context, eventId)
+                return NoteResult.Failed("noten kunne ikke findes i »${calendar.displayName}« bagefter.")
+            }
+            // Send noten til Google med det samme i stedet for ved næste planlagte synkronisering.
+            if (calendar.accountType != CalendarContract.ACCOUNT_TYPE_LOCAL && calendar.accountName.isNotBlank()) {
+                syncNow(Account(calendar.accountName, calendar.accountType))
+            }
+            NoteResult.Written(eventId, calendar.displayName)
         } catch (e: Exception) {
             Log.w(TAG, "Kunne ikke skrive kalendernote", e)
-            null
+            NoteResult.Failed("fejl fra telefonens kalender (${e.javaClass.simpleName}).")
         }
     }
+
+    /** Id på kalenderen, som begivenheden [eventId] ligger i, eller null hvis den ikke findes. */
+    private fun eventCalendar(context: Context, eventId: Long): Long? =
+        context.contentResolver.query(
+            ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId),
+            arrayOf(CalendarContract.Events.CALENDAR_ID),
+            null,
+            null,
+            null
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
 
     fun deleteEvent(context: Context, eventId: Long) {
         try {

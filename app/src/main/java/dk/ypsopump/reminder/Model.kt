@@ -63,8 +63,12 @@ data class AppState(
 data class ChangeResult(
     val part: PartState,
     val previous: Instant?,
-    val calendarEventId: Long?,
-    val calendarFailed: Boolean
+    /** Kalendernotens id, når den er skrevet og fundet igen i kalenderen. */
+    val calendarEventId: Long? = null,
+    /** Navnet på kalenderen, noten blev skrevet i. */
+    val calendarName: String? = null,
+    /** Hvorfor noten ikke blev skrevet, når der er valgt en kalender. */
+    val calendarError: String? = null
 )
 
 val DANISH: Locale = Locale.forLanguageTag("da-DK")

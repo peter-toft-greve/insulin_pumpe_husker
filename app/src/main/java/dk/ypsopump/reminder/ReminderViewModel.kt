@@ -28,12 +28,13 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
             val changedAt = changedAt(daysAgo)
             repository.setLastChanged(part.type, changedAt)
             val updated = part.copy(lastChanged = changedAt)
-            val eventId = calendar?.let { CalendarWriter.insertChangeNote(app, it.id, updated) }
+            val note = calendar?.let { CalendarWriter.insertChangeNote(app, it.id, updated) }
             ChangeResult(
                 part = updated,
                 previous = part.lastChanged,
-                calendarEventId = eventId,
-                calendarFailed = calendar != null && eventId == null
+                calendarEventId = (note as? NoteResult.Written)?.eventId,
+                calendarName = (note as? NoteResult.Written)?.calendarName,
+                calendarError = (note as? NoteResult.Failed)?.reason
             )
         }
 

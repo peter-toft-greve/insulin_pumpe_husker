@@ -12,7 +12,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 
 - Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«).
 - Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
-- **Skift** starter nedtællingen forfra for den del. En besked bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder.
+- **Skift** starter nedtællingen forfra for den del. En besked under listen bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder. Beskeden har sin egen plads nederst, så den aldrig dækker et korts **Skift**-knap, og et tryk på **Fortryd** bekræftes med »Fortrudt«.
 - **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser den valgte dag, og **✕** går tilbage til i dag.
 - I *Indstillinger* har hver del to rækker med **−** og **+**:
   - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
@@ -73,6 +73,10 @@ Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/d
 Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Google Calendars web-API. Tryk **Giv adgang til kalenderen** i *Indstillinger*, og vælg en kalender under din Google-konto. Androids synkronisering af Google-kontoen lægger så noten på [calendar.google.com](https://calendar.google.com/calendar/u/0/r). Der skal ikke bruges et Google Cloud-projekt, en OAuth-klient eller en API-nøgle.
 
 Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed på 15 minutter uden påmindelser på tidspunktet for skiftet, med næste skift i beskrivelsen. **Fortryd** sletter også noten igen.
+
+Før noten skrives, tjekker appen, at den valgte kalender stadig findes på telefonen, at appen må skrive i den, og at den synkroniseres. Bagefter slår den noten op igen og beder Google-kontoen synkronisere med det samme. Beskeden efter **Skift** siger enten »Noteret i kalenderen »navn««, eller hvorfor noten ikke blev skrevet. Den sidste besked bliver stående, til du lukker den. Har du valgt en kalender, der siden er forsvundet fra telefonen, står det med rødt i *Indstillinger*.
+
+Google Kalender-appen har en indstilling under *Indstillinger → Generelt*, der bestemmer, om andre apps må se dine Google-kalendere gennem Android (»Share Google Calendar data with other apps« på engelsk). Er den slået fra, kan andre apps, også denne, ikke få adgang til dine Google Kalender-data. Se [Googles vejledning](https://support.google.com/calendar/answer/16089827).
 
 Listen over kalendere hentes fra telefonen. Den opdaterer sig selv, når du vender tilbage til appen, og når Android har synkroniseret. **Opdater** beder Android synkronisere Google-kalenderne med det samme. Kalendere, du kun må se og ikke ændre, fx en kalender du abonnerer på eller har fået delt til læsning, vises gråt med »Kun læseadgang«, fordi appen ikke kan skrive i dem. Står der »Synkroniseres ikke« ved en kalender, når noterne ikke frem til calendar.google.com, før du slår *Synkroniser* til for kalenderen i Google Kalender-appen.
 

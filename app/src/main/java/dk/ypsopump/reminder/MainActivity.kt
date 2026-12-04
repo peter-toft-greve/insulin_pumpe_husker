@@ -115,7 +115,14 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                 )
             }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        // Beskeden efter "Skift" vises som bundbjælke og ikke oven på listen. Så får den sin egen
+        // plads, kortene skrumper lidt, mens den vises, og "Fortryd" kan aldrig ligge oven på et
+        // korts "Skift"-knap (et tryk dér fortrød før det forrige skift i stedet).
+        bottomBar = {
+            SnackbarHost(snackbarHostState, Modifier.navigationBarsPadding()) { data ->
+                Snackbar(data, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
     ) { padding ->
         val current = state
         when {
@@ -140,9 +147,21 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                         val answer = snackbarHostState.showSnackbar(
                             message = changeMessage(result),
                             actionLabel = "Fortryd",
-                            duration = SnackbarDuration.Long
+                            // En kalenderfejl bliver stående (med ✕), så der er tid til at læse den.
+                            withDismissAction = result.calendarError != null,
+                            duration = if (result.calendarError != null) {
+                                SnackbarDuration.Indefinite
+                            } else {
+                                SnackbarDuration.Long
+                            }
                         )
-                        if (answer == SnackbarResult.ActionPerformed) viewModel.undo(result)
+                        if (answer == SnackbarResult.ActionPerformed) {
+                            viewModel.undo(result)
+                            snackbarHostState.showSnackbar(
+                                message = undoMessage(result),
+                                duration = SnackbarDuration.Short
+                            )
+                        }
                     }
                 },
                 modifier = Modifier.padding(padding)
@@ -163,10 +182,15 @@ private fun changeMessage(result: ChangeResult): String {
     }
     val base = "${part.type.displayName} skiftet$changed. Næste skift$next$leftText."
     return when {
-        result.calendarEventId != null -> "$base\nNoteret i kalenderen."
-        result.calendarFailed -> "$base\nKunne ikke skrive i kalenderen – tjek Indstillinger."
+        result.calendarEventId != null -> "$base\nNoteret i kalenderen »${result.calendarName}«."
+        result.calendarError != null -> "$base\nIkke noteret i kalenderen: ${result.calendarError}"
         else -> base
     }
+}
+
+private fun undoMessage(result: ChangeResult): String {
+    val note = if (result.calendarEventId != null) " Kalendernoten er slettet." else ""
+    return "Fortrudt: ${result.part.type.displayName} står som før.$note"
 }
 
 @Composable
@@ -505,6 +529,16 @@ private fun SettingsScreen(
                     )
                 }
             }
+            // Den gemte kalender kan forsvinde, fx hvis Google-kontoen er synkroniseret forfra.
+            val missing = selectedCalendar?.takeIf { chosen -> found != null && found.none { it.id == chosen.id } }
+            if (missing != null) {
+                Text(
+                    "Den valgte kalender »${missing.label}« findes ikke længere på telefonen, så appen " +
+                        "kan ikke skrive i den. Vælg en anden kalender, og tryk »Gem«.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AlertRed
+                )
+            }
             OutlinedButton(
                 onClick = {
                     syncMessage = "Synkroniserer …"
@@ -523,8 +557,10 @@ private fun SettingsScreen(
             }
             syncMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             Text(
-                "Mangler en kalender? Tryk »Opdater«. Kalendere, du kun må se og ikke ændre, " +
-                    "fx en kalender du abonnerer på, kan appen ikke skrive i.",
+                "Mangler en kalender, eller når noterne ikke frem til calendar.google.com? Tryk " +
+                    "»Opdater«. Tjek også, at deling af kalenderdata med andre apps er slået til i " +
+                    "Google Kalender-appen under Indstillinger → Generelt. Kalendere, du kun må se og " +
+                    "ikke ændre, fx en kalender du abonnerer på, kan appen ikke skrive i.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
