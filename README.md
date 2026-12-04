@@ -10,14 +10,15 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 
 ## Funktioner
 
-- Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«).
+- Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling, datoen for næste skift (fx »Næste skift fredag den 11. dec«) og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«).
 - Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
 - **Skift** starter nedtællingen forfra for den del. En besked under listen bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder. Beskeden har sin egen plads nederst, så den aldrig dækker et korts **Skift**-knap, og et tryk på **Fortryd** bekræftes med »Fortrudt«.
-- **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser den valgte dag, og **✕** går tilbage til i dag.
-- I *Indstillinger* har hver del to rækker med **−** og **+**:
+- **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser »Skifte dato« med den valgte dato, og **✕** går tilbage til i dag. Kalendernoten får det nuværende klokkeslæt på den dato.
+- I *Indstillinger* har hver del sin egen ramme med to rækker med **−** og **+**:
   - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
   - **Til næste skift** flytter næste skift en dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. Næste skift kan højst ligge et helt interval ude, fordi et skift ikke kan ligge i fremtiden. Rettelser her skrives ikke i kalenderen.
   - Ingenting gemmes, før du trykker **Gem**.
+- Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
 - Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
 - Alt gemmes på telefonen (DataStore).
 
@@ -63,10 +64,21 @@ Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/d
 
 ## Planlagt
 
-1. Pålidelige påmindelser og alarmer i Android (inden for 24 timer og overskredet), inklusive tilladelse til notifikationer.
-2. Historik over skift samt backup og eksport.
-3. Tjek af tilgængelighed.
-4. Hæv targetSdk til 36 (kræves af Google Play) og tilføj en signeret release-bygning.
+1. Historik over skift samt backup og eksport.
+2. Tjek af tilgængelighed.
+3. Hæv targetSdk til 36 (kræves af Google Play) og tilføj en signeret release-bygning.
+
+## Påmindelse
+
+Slå *Daglig påmindelse* til i *Indstillinger*, og vælg et klokkeslæt med **−** og **+** (en halv time pr. tryk, standard kl. 08:00). Hver dag på det klokkeslæt kommer der én popup, hvis en del er overskredet eller skal skiftes inden samme klokkeslæt dagen efter, fx »Infusionssæt: i dag kl. 21:00« eller »Ampul: i morgen kl. 07:30«. Ellers kommer der ingen beskeder, og der kommer aldrig beskeder på andre tidspunkter, heller ikke om natten.
+
+Reglen dækker hele døgnet frem i stedet for fx 12 timer. Med en fast grænse på 12 timer ville et skift kl. 21 aldrig få en påmindelse kl. 08 (der er 13 timer til), og næste dags påmindelse ville komme for sent. Nu får hvert skift en besked, før det skal ske, også når det falder om aftenen eller natten.
+
+- Overskredne dele kommer med i påmindelsen hver dag, indtil du trykker **Skift**.
+- Når du trykker **Skift**, opdateres påmindelsen i notifikationerne, og den forsvinder, når der ikke er mere at skifte.
+- Android 13 og nyere kræver, at du tillader beskeder. Appen spørger, når du slår påmindelsen til, og ellers er der en knap i *Indstillinger*.
+- Uden tilladelsen *Alarmer og påmindelser* (Android 12 og nyere) kan Android udskyde beskeden op til en time. *Indstillinger* har en knap, der åbner siden, hvor du kan tillade den.
+- Påmindelsen planlægges igen efter genstart af telefonen, og når klokkeslættet eller tidszonen ændres.
 
 ## Google Kalender
 

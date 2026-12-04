@@ -2,6 +2,7 @@ package dk.ypsopump.reminder
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
@@ -115,6 +116,53 @@ class ModelTest {
         assertEquals("ypso: ampul skiftet 02-12-2026 18:30", calendarTitle(ampoule, copenhagen))
         val cap = part(PartType.BATTERY_CAP, 90, now)
         assertEquals("ypso: batterilåg skiftet 02-12-2026 18:30", calendarTitle(cap, copenhagen))
+    }
+
+    @Test
+    fun nextChangeIsShownAsDateWithoutTime() {
+        val friday = ZonedDateTime.of(2026, 12, 11, 18, 30, 0, 0, copenhagen).toInstant()
+        assertEquals("fredag den 11. dec", formatDay(friday, copenhagen))
+        val monday = ZonedDateTime.of(2027, 5, 3, 0, 15, 0, 0, copenhagen).toInstant()
+        assertEquals("mandag den 3. maj", formatDay(monday, copenhagen))
+    }
+
+    @Test
+    fun reminderComesAtTheChosenTimeTodayOrTomorrow() {
+        val eight = LocalTime.of(8, 0)
+        val tomorrowAtEight = ZonedDateTime.of(2026, 12, 3, 8, 0, 0, 0, copenhagen).toInstant()
+        assertEquals(tomorrowAtEight, nextReminderAt(now, eight, copenhagen))
+        val todayAtNine = ZonedDateTime.of(2026, 12, 2, 21, 0, 0, 0, copenhagen).toInstant()
+        assertEquals(todayAtNine, nextReminderAt(now, LocalTime.of(21, 0), copenhagen))
+        // Præcis på klokkeslættet er det næste påmindelse i morgen.
+        assertEquals(
+            ZonedDateTime.of(2026, 12, 4, 8, 0, 0, 0, copenhagen).toInstant(),
+            nextReminderAt(tomorrowAtEight, eight, copenhagen)
+        )
+        // −/+ går rundt om midnat.
+        assertEquals(LocalTime.of(23, 30), ReminderSettings(minuteOfDay = 0).shifted(-30).time)
+        assertEquals(LocalTime.of(0, 0), ReminderSettings(minuteOfDay = 23 * 60 + 30).shifted(30).time)
+    }
+
+    @Test
+    fun reminderNamesEverythingDueBeforeTomorrowsReminder() {
+        // Påmindelsen kl. 08:00 den 3. december.
+        val at = ZonedDateTime.of(2026, 12, 3, 8, 0, 0, 0, copenhagen).toInstant()
+        fun dueAt(type: PartType, days: Int, hour: Int, minute: Int = 0): PartState {
+            val due = ZonedDateTime.of(2026, 12, 3, hour, minute, 0, 0, copenhagen).plusDays(days.toLong())
+            return part(type, 3, due.minusDays(3).toInstant())
+        }
+        val evening = dueAt(PartType.INFUSION_SET, 0, 21)    // om 13 timer: ville blive glemt med en 12-timersgrænse
+        val earlyTomorrow = dueAt(PartType.AMPOULE, 1, 7, 30) // næste påmindelse ville være for sent
+        val laterTomorrow = dueAt(PartType.SENSOR, 1, 9)     // nås af påmindelsen i morgen
+        val overdue = dueAt(PartType.PUMP_BATTERY, 0, 3)     // 5 timer for sent
+        val unknown = part(PartType.BATTERY_CAP, 90, null)
+
+        val remind = partsToRemind(listOf(laterTomorrow, unknown, earlyTomorrow, evening, overdue), at, copenhagen)
+        assertEquals(listOf(overdue, evening, earlyTomorrow), remind)
+        assertEquals(
+            listOf("Pumpebatteri: 5 timer for sent", "Infusionssæt: i dag kl. 21:00", "Ampul: i morgen kl. 07:30"),
+            remind.map { reminderLine(it, at, copenhagen) }
+        )
     }
 
     @Test

@@ -3,6 +3,7 @@ package dk.ypsopump.reminder
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -24,6 +25,8 @@ class ReminderRepository(private val context: Context) {
     private fun intervalKey(type: PartType) = intPreferencesKey("interval_days_${type.id}")
     private val calendarIdKey = longPreferencesKey("calendar_id")
     private val calendarLabelKey = stringPreferencesKey("calendar_label")
+    private val reminderEnabledKey = booleanPreferencesKey("reminder_enabled")
+    private val reminderMinuteKey = intPreferencesKey("reminder_minute")
 
     val state: Flow<AppState> = context.dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
@@ -38,7 +41,11 @@ class ReminderRepository(private val context: Context) {
                 },
                 calendar = prefs[calendarIdKey]?.let { id ->
                     SelectedCalendar(id, prefs[calendarLabelKey].orEmpty())
-                }
+                },
+                reminder = ReminderSettings(
+                    enabled = prefs[reminderEnabledKey] ?: false,
+                    minuteOfDay = prefs[reminderMinuteKey] ?: DEFAULT_REMINDER_MINUTE
+                )
             )
         }
 
@@ -59,9 +66,12 @@ class ReminderRepository(private val context: Context) {
     suspend fun saveSettings(
         intervals: Map<PartType, Int>,
         calendar: SelectedCalendar?,
-        lastChanged: Map<PartType, Instant>
+        lastChanged: Map<PartType, Instant>,
+        reminder: ReminderSettings
     ) {
         context.dataStore.edit { prefs ->
+            prefs[reminderEnabledKey] = reminder.enabled
+            prefs[reminderMinuteKey] = reminder.minuteOfDay
             intervals.forEach { (type, days) -> prefs[intervalKey(type)] = days }
             lastChanged.forEach { (type, instant) -> prefs[lastChangedKey(type)] = instant.toEpochMilli() }
             if (calendar == null) {

@@ -7,6 +7,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -19,6 +20,14 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
     val state: StateFlow<AppState?> = repository.state
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    init {
+        // Planlæg påmindelsen igen, hver gang appen åbnes, hvis Android har glemt alarmen
+        // (fx efter at appen er tvunget til at stoppe).
+        viewModelScope.launch(Dispatchers.IO) {
+            Reminders.schedule(app, repository.state.first().reminder)
+        }
+    }
+
     /**
      * Starter nedtællingen forfra for [part], som om den blev skiftet for [daysAgo] dage siden
      * (0 = nu), og skriver en kalendernote på den dag, hvis der er valgt en kalender.
@@ -28,6 +37,7 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
             val changedAt = changedAt(daysAgo)
             repository.setLastChanged(part.type, changedAt)
             val updated = part.copy(lastChanged = changedAt)
+            refreshReminder()
             val note = calendar?.let { CalendarWriter.insertChangeNote(app, it.id, updated) }
             ChangeResult(
                 part = updated,
@@ -43,6 +53,7 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) {
             repository.setLastChanged(result.part.type, result.previous)
             result.calendarEventId?.let { CalendarWriter.deleteEvent(app, it) }
+            refreshReminder()
         }
     }
 
@@ -50,8 +61,19 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
     fun saveSettings(
         intervals: Map<PartType, Int>,
         calendar: SelectedCalendar?,
-        lastChanged: Map<PartType, Instant>
+        lastChanged: Map<PartType, Instant>,
+        reminder: ReminderSettings
     ) {
-        viewModelScope.launch { repository.saveSettings(intervals, calendar, lastChanged) }
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveSettings(intervals, calendar, lastChanged, reminder)
+            Reminders.schedule(app, reminder)
+            refreshReminder()
+        }
+    }
+
+    /** Fjerner eller opdaterer en påmindelse, der står i notifikationerne, når skift er registreret. */
+    private suspend fun refreshReminder() {
+        val now = Instant.now()
+        Reminders.refresh(app, partsToRemind(repository.state.first().parts, now), now)
     }
 }

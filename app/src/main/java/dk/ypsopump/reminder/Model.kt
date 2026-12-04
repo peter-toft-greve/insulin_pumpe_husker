@@ -2,6 +2,7 @@ package dk.ypsopump.reminder
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -54,9 +55,33 @@ data class PartState(
 
 data class SelectedCalendar(val id: Long, val label: String)
 
+/**
+ * Daglig påmindelse: højst én besked om dagen, på klokkeslættet [minuteOfDay] (minutter efter
+ * midnat). Så kommer der aldrig beskeder om natten, medmindre man selv vælger et natligt klokkeslæt.
+ */
+data class ReminderSettings(
+    val enabled: Boolean = false,
+    val minuteOfDay: Int = DEFAULT_REMINDER_MINUTE
+) {
+    val time: LocalTime get() = LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)
+
+    /** Klokkeslættet flyttet [minutes] minutter, rundt om midnat. */
+    fun shifted(minutes: Int): ReminderSettings =
+        copy(minuteOfDay = (minuteOfDay + minutes).mod(MINUTES_PER_DAY))
+}
+
+/** Standardklokkeslæt for påmindelsen: kl. 08:00. */
+const val DEFAULT_REMINDER_MINUTE = 8 * 60
+
+/** Hvor meget −/+ flytter påmindelsens klokkeslæt i Indstillinger. */
+const val REMINDER_STEP_MINUTES = 30
+
+private const val MINUTES_PER_DAY = 24 * 60
+
 data class AppState(
     val parts: List<PartState>,
-    val calendar: SelectedCalendar?
+    val calendar: SelectedCalendar?,
+    val reminder: ReminderSettings = ReminderSettings()
 )
 
 /** Resultatet af et tryk på "Skift", gemt så skiftet kan fortrydes. */
@@ -103,16 +128,20 @@ fun shiftLastChanged(
 }
 
 private val calendarStampFormat = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm", DANISH)
-private val friendlyFormat = DateTimeFormatter.ofPattern("EEE d. MMM 'kl.' HH:mm", DANISH)
+private val weekdayFormat = DateTimeFormatter.ofPattern("EEEE", DANISH)
+private val shortMonthFormat = DateTimeFormatter.ofPattern("MMM", DANISH)
 private val friendlyFormatWithYear = DateTimeFormatter.ofPattern("EEE d. MMM yyyy 'kl.' HH:mm", DANISH)
 
 /** "02-12-2026 18:30" */
 fun formatStamp(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     calendarStampFormat.format(instant.atZone(zone))
 
-/** "tir. 9. dec. kl. 18:30" */
-fun formatFriendly(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
-    friendlyFormat.format(instant.atZone(zone))
+/** Datoen uden klokkeslæt, fx "fredag den 11. dec" (månedens forkortelse uden punktum). */
+fun formatDay(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val date = instant.atZone(zone)
+    val month = shortMonthFormat.format(date).trimEnd('.')
+    return "${weekdayFormat.format(date)} den ${date.dayOfMonth}. $month"
+}
 
 fun formatFriendlyWithYear(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     friendlyFormatWithYear.format(instant.atZone(zone))
@@ -148,9 +177,9 @@ fun countdownText(part: PartState, now: Instant): String {
 fun detailText(part: PartState, now: Instant): String {
     val next = part.nextChange() ?: return "Tryk »Skift«, når du skifter"
     return if (part.urgency(now) == Urgency.OVERDUE) {
-        "Skulle skiftes ${formatFriendly(next)}"
+        "Skulle skiftes ${formatDay(next)}"
     } else {
-        "Næste skift ${formatFriendly(next)}"
+        "Næste skift ${formatDay(next)}"
     }
 }
 
@@ -167,3 +196,48 @@ fun calendarDescription(part: PartState): String {
     }
     return "$nextLine\nOprettet af YpsoPump Reminder.".trim()
 }
+
+private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", DANISH)
+
+/** "08:00" */
+fun formatClock(time: LocalTime): String = clockFormat.format(time)
+
+/** Det første tidspunkt efter [now], hvor klokken er [time]: i dag, eller i morgen hvis det er passeret. */
+fun nextReminderAt(now: Instant, time: LocalTime, zone: ZoneId = ZoneId.systemDefault()): Instant {
+    val today = now.atZone(zone).toLocalDate()
+    val todayAt = today.atTime(time).atZone(zone).toInstant()
+    return if (todayAt.isAfter(now)) todayAt else today.plusDays(1).atTime(time).atZone(zone).toInstant()
+}
+
+/**
+ * De dele, påmindelsen ved [now] skal nævne: dem, der er overskredet, og dem, der skal skiftes
+ * inden for det næste døgn, dvs. før næste dags påmindelse. Så får hvert skift en besked, inden
+ * det skal ske, også når det falder om aftenen eller natten, og beskeden kommer altid på det
+ * valgte klokkeslæt. Den mest presserende står først.
+ */
+fun partsToRemind(parts: List<PartState>, now: Instant, zone: ZoneId = ZoneId.systemDefault()): List<PartState> {
+    val until = now.plus(Duration.ofDays(1))
+    return parts
+        .mapNotNull { part -> part.nextChange(zone)?.let { next -> part to next } }
+        .filter { (_, next) -> next < until }
+        .sortedBy { (_, next) -> next }
+        .map { (part, _) -> part }
+}
+
+/** Hvornår delen skal skiftes, til påmindelsen: "i dag kl. 21:00", "i morgen kl. 07:30" eller "5 timer for sent". */
+fun reminderWhen(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val next = part.nextChange(zone) ?: return "ikke registreret"
+    if (!next.isAfter(now)) return "${formatDuration(Duration.between(next, now))} for sent"
+    val nextLocal = next.atZone(zone)
+    val today = now.atZone(zone).toLocalDate()
+    val day = when (nextLocal.toLocalDate()) {
+        today -> "i dag"
+        today.plusDays(1) -> "i morgen"
+        else -> formatDay(next, zone)
+    }
+    return "$day kl. ${clockFormat.format(nextLocal)}"
+}
+
+/** Én linje i påmindelsen, fx "Infusionssæt: i dag kl. 21:00". */
+fun reminderLine(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
+    "${part.type.displayName}: ${reminderWhen(part, now, zone)}"

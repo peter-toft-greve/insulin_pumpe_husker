@@ -1,5 +1,8 @@
 package dk.ypsopump.reminder
 
+import android.Manifest
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -129,8 +132,8 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
             current == null -> Box(Modifier.fillMaxSize().padding(padding))
             showSettings -> SettingsScreen(
                 state = current,
-                onSave = { intervals, calendar, lastChanged ->
-                    viewModel.saveSettings(intervals, calendar, lastChanged)
+                onSave = { intervals, calendar, lastChanged, reminder ->
+                    viewModel.saveSettings(intervals, calendar, lastChanged, reminder)
                 },
                 onBack = { showSettings = false },
                 modifier = Modifier.padding(padding)
@@ -172,8 +175,8 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
 
 private fun changeMessage(result: ChangeResult): String {
     val part = result.part
-    val changed = part.lastChanged?.let { " ${formatFriendly(it)}" }.orEmpty()
-    val next = part.nextChange()?.let { " ${formatFriendly(it)}" }.orEmpty()
+    val changed = part.lastChanged?.let { " ${formatDay(it)}" }.orEmpty()
+    val next = part.nextChange()?.let { " ${formatDay(it)}" }.orEmpty()
     val left = part.remaining(Instant.now())
     val leftText = when {
         left == null -> ""
@@ -230,12 +233,15 @@ private fun TopBarTitle(text: String) {
     )
 }
 
-/** Vises i stedet for appens navn, mens "dag −1" er aktiv, så man kan se, hvilken dag der bruges. */
+/**
+ * Vises i stedet for appens navn, mens "dag −1" er aktiv: "Skifte dato" og datoen, fx
+ * "torsdag den 3. dec". Kalendernoten får det nuværende klokkeslæt på den dato.
+ */
 @Composable
 private fun BackdateTitle(daysAgo: Int) {
     Column {
         Text(
-            if (daysAgo == 1) "Skift i går" else "Skift for $daysAgo dage siden",
+            "Skifte dato",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -243,8 +249,9 @@ private fun BackdateTitle(daysAgo: Int) {
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            formatFriendly(changedAt(daysAgo)),
-            style = MaterialTheme.typography.bodySmall,
+            formatDay(changedAt(daysAgo)),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -403,7 +410,7 @@ private fun PartCard(
 @Composable
 private fun SettingsScreen(
     state: AppState,
-    onSave: (Map<PartType, Int>, SelectedCalendar?, Map<PartType, Instant>) -> Unit,
+    onSave: (Map<PartType, Int>, SelectedCalendar?, Map<PartType, Instant>, ReminderSettings) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -430,11 +437,33 @@ private fun SettingsScreen(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted -> hasPermission = granted.values.all { it } }
 
+    var reminderDraft by remember(state.reminder) { mutableStateOf(state.reminder) }
+    var canNotify by remember { mutableStateOf(Reminders.canNotify(context)) }
+    var canAlarmExactly by remember { mutableStateOf(Reminders.canAlarmExactly(context)) }
+    // Efter et afslag viser Android ikke spørgsmålet igen; så åbnes telefonens indstillinger i stedet.
+    var notificationsAsked by rememberSaveable { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        canNotify = granted
+        notificationsAsked = true
+    }
+    val askForNotifications = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAsked) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            context.openSettings(Reminders.notificationSettingsIntent(context))
+        }
+    }
+
     // Hent kalenderlisten igen, når man vender tilbage til appen (fx efter at have oprettet en
     // kalender eller givet adgang i telefonens indstillinger) ...
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         hasPermission = CalendarWriter.hasPermission(context)
         reloadKey++
+        // Tilladelserne til påmindelsen kan være ændret i telefonens indstillinger.
+        canNotify = Reminders.canNotify(context)
+        canAlarmExactly = Reminders.canAlarmExactly(context)
     }
     // ... og når Android melder om ændringer i kalenderne, fx efter en synkronisering.
     DisposableEffect(hasPermission) {
@@ -483,6 +512,22 @@ private fun SettingsScreen(
                 now = now
             )
         }
+
+        HorizontalDivider()
+
+        ReminderSection(
+            reminder = reminderDraft,
+            onChange = { changed ->
+                reminderDraft = changed
+                if (changed.enabled && !canNotify) askForNotifications()
+            },
+            canNotify = canNotify,
+            canAlarmExactly = canAlarmExactly,
+            onAllowNotifications = askForNotifications,
+            onAllowExactAlarms = {
+                Reminders.exactAlarmSettingsIntent(context)?.let { context.openSettings(it) }
+            }
+        )
 
         HorizontalDivider()
 
@@ -583,7 +628,7 @@ private fun SettingsScreen(
                 val moved = PartType.entries.mapNotNull { type ->
                     lastChangedDraft[type]?.takeIf { it != original[type] }?.let { type to it }
                 }.toMap()
-                onSave(intervals, selectedCalendar, moved)
+                onSave(intervals, selectedCalendar, moved, reminderDraft)
                 onBack()
             },
             enabled = allValid,
@@ -598,6 +643,86 @@ private fun SettingsScreen(
             color = GrayedOut,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+    }
+}
+
+/**
+ * Den daglige påmindelse: til/fra og klokkeslæt. Der kommer højst én besked om dagen, på det
+ * valgte klokkeslæt, så der aldrig kommer beskeder om natten.
+ */
+@Composable
+private fun ReminderSection(
+    reminder: ReminderSettings,
+    onChange: (ReminderSettings) -> Unit,
+    canNotify: Boolean,
+    canAlarmExactly: Boolean,
+    onAllowNotifications: () -> Unit,
+    onAllowExactAlarms: () -> Unit
+) {
+    val clock = formatClock(reminder.time)
+    Text("Påmindelse", style = MaterialTheme.typography.titleMedium)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Daglig påmindelse", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Switch(checked = reminder.enabled, onCheckedChange = { onChange(reminder.copy(enabled = it)) })
+    }
+    if (!reminder.enabled) {
+        Text(
+            "Slå til for at få én besked om dagen, når en del snart skal skiftes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Klokkeslæt",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(SettingsLabelWidth)
+        )
+        StepButton("−", "Påmindelse en halv time tidligere", enabled = true) {
+            onChange(reminder.shifted(-REMINDER_STEP_MINUTES))
+        }
+        Text(
+            "kl. $clock",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f)
+        )
+        StepButton("+", "Påmindelse en halv time senere", enabled = true) {
+            onChange(reminder.shifted(REMINDER_STEP_MINUTES))
+        }
+    }
+    Text(
+        "Hver dag kl. $clock kommer der én besked, hvis en del er overskredet eller skal skiftes " +
+            "inden kl. $clock dagen efter. Så får hvert skift en besked i god tid, også når det " +
+            "falder om aftenen eller natten. Ellers kommer der ingen beskeder, heller ikke om natten.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    if (!canNotify) {
+        Text(
+            "Appen har ikke lov til at vise beskeder, så påmindelsen kan ikke ses.",
+            style = MaterialTheme.typography.bodySmall,
+            color = AlertRed
+        )
+        Button(onClick = onAllowNotifications) { Text("Tillad beskeder") }
+    } else if (!canAlarmExactly) {
+        Text(
+            "Beskeden kan komme op til en time efter kl. $clock. Tillad »Alarmer og påmindelser« " +
+                "for appen, så den kommer til tiden.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(onClick = onAllowExactAlarms) { Text("Åbn »Alarmer og påmindelser«") }
+    }
+}
+
+/** Åbner en side i telefonens indstillinger; gør ingenting, hvis telefonen ikke har den. */
+private fun android.content.Context.openSettings(intent: Intent) {
+    try {
+        startActivity(intent)
+    } catch (e: android.content.ActivityNotFoundException) {
+        android.util.Log.w("Settings", "Kunne ikke åbne ${intent.action}", e)
     }
 }
 
@@ -619,70 +744,81 @@ private fun PartSettings(
     val earliest = changedAt(MAX_DAYS_AGO, now)
     val name = type.displayName
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Mellem skift",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.width(SettingsLabelWidth)
-            )
-            StepButton("−", "$name: interval én dag kortere", enabled = interval > 1) {
-                onIntervalText((interval - 1).toString())
-            }
-            OutlinedTextField(
-                value = intervalText,
-                onValueChange = { input -> onIntervalText(input.filter(Char::isDigit).take(3)) },
-                suffix = { Text("dage") },
-                singleLine = true,
-                isError = interval <= 0,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 4.dp)
-                    .semantics { contentDescription = "$name: dage mellem skift" }
-            )
-            StepButton("+", "$name: interval én dag længere", enabled = interval < MAX_INTERVAL_DAYS) {
-                onIntervalText((interval + 1).toString())
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Til næste skift",
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.width(SettingsLabelWidth)
-            )
-            StepButton(
-                "−",
-                "$name: næste skift én dag tidligere",
-                enabled = lastChanged == null || lastChanged > earliest
-            ) { onShift(-1) }
-            Column(
-                Modifier.weight(1f).padding(horizontal = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+    // En ramme om hver del, så de er nemme at skelne fra hinanden.
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    countdownText(preview, now),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    "Mellem skift",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.width(SettingsLabelWidth)
                 )
-                Text(
-                    preview.nextChange()?.let { formatFriendly(it) } ?: "Tryk +, hvis den er skiftet nu",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    maxLines = 2
+                StepButton("−", "$name: interval én dag kortere", enabled = interval > 1) {
+                    onIntervalText((interval - 1).toString())
+                }
+                OutlinedTextField(
+                    value = intervalText,
+                    onValueChange = { input -> onIntervalText(input.filter(Char::isDigit).take(3)) },
+                    suffix = { Text("dage") },
+                    singleLine = true,
+                    isError = interval <= 0,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 4.dp)
+                        .semantics { contentDescription = "$name: dage mellem skift" }
                 )
+                StepButton("+", "$name: interval én dag længere", enabled = interval < MAX_INTERVAL_DAYS) {
+                    onIntervalText((interval + 1).toString())
+                }
             }
-            // Et skift kan ikke ligge i fremtiden, så "+" stopper, når delen regnes som skiftet nu.
-            StepButton(
-                "+",
-                "$name: næste skift én dag senere",
-                enabled = lastChanged == null || lastChanged < now
-            ) { onShift(1) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Til næste skift",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.width(SettingsLabelWidth)
+                )
+                StepButton(
+                    "−",
+                    "$name: næste skift én dag tidligere",
+                    enabled = lastChanged == null || lastChanged > earliest
+                ) { onShift(-1) }
+                Column(
+                    Modifier.weight(1f).padding(horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        countdownText(preview, now),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        preview.nextChange()?.let { formatDay(it) } ?: "Tryk +, hvis den er skiftet nu",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
+                }
+                // Et skift kan ikke ligge i fremtiden, så "+" stopper, når delen regnes som skiftet nu.
+                StepButton(
+                    "+",
+                    "$name: næste skift én dag senere",
+                    enabled = lastChanged == null || lastChanged < now
+                ) { onShift(1) }
+            }
         }
     }
 }
