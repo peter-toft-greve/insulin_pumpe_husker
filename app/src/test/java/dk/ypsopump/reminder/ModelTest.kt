@@ -178,6 +178,35 @@ class ModelTest {
     @Test
     fun unknownPartHasNoNextChange() {
         assertNull(part(PartType.SENSOR, 15, null).nextChange())
-        assertEquals("Ikke registreret", countdownText(part(PartType.SENSOR, 15, null), now))
+        assertEquals("Skiftedato mangler", countdownText(part(PartType.SENSOR, 15, null), now))
+    }
+
+    @Test
+    fun daysSinceChangeMustBeAWholeNumberUpToAYear() {
+        assertEquals(0, parseDaysAgo("0"))
+        assertEquals(12, parseDaysAgo(" 12 "))
+        assertEquals(365, parseDaysAgo("365"))
+        assertNull(parseDaysAgo(""))
+        assertNull(parseDaysAgo("366"))
+        assertNull(parseDaysAgo("-1"))
+    }
+
+    @Test
+    fun missingDatesAreNamedInDanish() {
+        val parts = PartType.entries.map { part(it, it.defaultIntervalDays, now) }
+        assertEquals(emptyList<PartType>(), partsMissingDate(parts))
+
+        val someMissing = parts.map {
+            if (it.type == PartType.SENSOR || it.type == PartType.AMPOULE) it.copy(lastChanged = null) else it
+        }
+        // Fast rækkefølge, uanset listens rækkefølge.
+        assertEquals(listOf(PartType.AMPOULE, PartType.SENSOR), partsMissingDate(someMissing.reversed()))
+        assertEquals("ampul og sensor", missingDateNames(partsMissingDate(someMissing)))
+        assertEquals("ampul", missingDateNames(listOf(PartType.AMPOULE)))
+        assertEquals(
+            "infusionssæt, ampul og sensor",
+            missingDateNames(listOf(PartType.INFUSION_SET, PartType.AMPOULE, PartType.SENSOR))
+        )
+        assertEquals("alle dele", missingDateNames(PartType.entries))
     }
 }

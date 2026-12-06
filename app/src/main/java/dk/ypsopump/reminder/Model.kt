@@ -139,6 +139,27 @@ fun shiftLastChanged(
     return shifted.coerceIn(changedAt(MAX_DAYS_AGO, now, zone), now)
 }
 
+/**
+ * Antal dage fra feltet »Skiftet for … dage siden« i Indstillinger: 0 (i dag) til
+ * [MAX_DAYS_AGO]. Null, når feltet er tomt eller tallet er for stort.
+ */
+fun parseDaysAgo(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 0..MAX_DAYS_AGO }
+
+/** Delene, der aldrig er registreret som skiftet, i fast rækkefølge. */
+fun partsMissingDate(parts: List<PartState>): List<PartType> =
+    parts.filter { it.lastChanged == null }.map { it.type }.sortedBy { it.ordinal }
+
+/** "ampul", "ampul og sensor", "infusionssæt, ampul og sensor" */
+fun danishList(words: List<String>): String = when (words.size) {
+    0 -> ""
+    1 -> words.single()
+    else -> words.dropLast(1).joinToString(", ") + " og " + words.last()
+}
+
+/** Delene, der mangler skiftedato, til en sætning: "ampul og sensor", eller "alle dele", når ingen har én. */
+fun missingDateNames(missing: List<PartType>): String =
+    if (missing.size == PartType.entries.size) "alle dele" else danishList(missing.map { it.noun })
+
 private val calendarStampFormat = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm", DANISH)
 private val weekdayFormat = DateTimeFormatter.ofPattern("EEEE", DANISH)
 private val shortMonthFormat = DateTimeFormatter.ofPattern("MMM", DANISH)
@@ -182,7 +203,7 @@ fun formatDuration(duration: Duration): String {
 }
 
 fun countdownText(part: PartState, now: Instant): String {
-    val left = part.remaining(now) ?: return "Ikke registreret"
+    val left = part.remaining(now) ?: return "Skiftedato mangler"
     return if (left.isNegative) "${formatDuration(left)} for sent" else "om ${formatDuration(left)}"
 }
 

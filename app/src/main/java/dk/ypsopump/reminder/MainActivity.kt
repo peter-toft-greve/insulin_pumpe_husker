@@ -169,6 +169,7 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                         }
                     }
                 },
+                onOpenSettings = { showSettings = true },
                 modifier = Modifier.padding(padding)
             )
         }
@@ -262,13 +263,15 @@ private fun BackdateTitle(daysAgo: Int) {
 
 /**
  * De fem dele, mest presserende øverst. Kortene deler den ledige højde, så alt kan ses uden at
- * scrolle; kun på meget lave skærme (fx liggende) kan listen scrolles.
+ * scrolle; kun på meget lave skærme (fx liggende) kan listen scrolles. Mangler en del en
+ * skiftedato, står der øverst en opfordring til at angive den i Indstillinger.
  */
 @Composable
 private fun PartList(
     parts: List<PartState>,
     daysAgo: Int,
     onChanged: (part: PartState) -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Opdateres hvert 20. sekund, og når en del ændres, så nedtællingen holdes ajour.
@@ -280,7 +283,67 @@ private fun PartList(
         }
     }
     val sorted = parts.sortedBy { it.nextChange() ?: Instant.MIN }
+    val missing = partsMissingDate(parts)
 
+    Column(modifier.fillMaxSize()) {
+        if (missing.isNotEmpty()) {
+            MissingDatesBanner(
+                missing = missing,
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)
+            )
+        }
+        PartCards(sorted, now, daysAgo, onChanged, Modifier.weight(1f))
+    }
+}
+
+/** Beder om skiftedatoerne, der mangler, fx lige efter installation. Forsvinder, når de er angivet. */
+@Composable
+private fun MissingDatesBanner(missing: List<PartType>, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer
+        )
+    ) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Skiftedato mangler for ${missingDateNames(missing)}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Skriv, hvor mange dage der er gået siden sidste skift.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = onOpenSettings,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                modifier = Modifier.height(40.dp)
+            ) {
+                Text("Angiv")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartCards(
+    sorted: List<PartState>,
+    now: Instant,
+    daysAgo: Int,
+    onChanged: (part: PartState) -> Unit,
+    modifier: Modifier = Modifier
+) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val outerPadding = 12.dp
         val gap = 8.dp
@@ -433,6 +496,17 @@ private fun SettingsScreen(
         }
     }
     var now by remember { mutableStateOf(Instant.now()) }
+    // Delene uden gemt skiftedato får feltet »Skiftet for … dage siden« i stedet for −/+, indtil
+    // der er trykket »Gem«. Så forsvinder feltet ikke, mens man skriver.
+    val missingDate = partsMissingDate(state.parts)
+    val daysAgoTexts = remember(state.parts) { mutableStateMapOf<PartType, String>() }
+    fun draftLastChanged(type: PartType): Instant? =
+        if (type in missingDate) {
+            daysAgoTexts[type]?.let(::parseDaysAgo)?.let { changedAt(it, now) }
+        } else {
+            lastChangedDraft[type]
+        }
+    val stillMissing = missingDate.filter { draftLastChanged(it) == null }
     val selectedCalendar = state.calendar
     var hasPermission by remember { mutableStateOf(CalendarWriter.hasPermission(context)) }
     var calendars by remember { mutableStateOf<List<DeviceCalendar>?>(null) }
@@ -488,7 +562,9 @@ private fun SettingsScreen(
     }
 
     val intervals = PartType.entries.associateWith { intervalTexts[it]?.toIntOrNull() ?: 0 }
-    val allValid = intervals.values.all { it > 0 }
+    // Et tomt felt »Skiftet for« er i orden (delen mangler så stadig sin dato), men ikke et for stort tal.
+    val allValid = intervals.values.all { it > 0 } &&
+        missingDate.all { type -> daysAgoTexts[type].isNullOrBlank() || draftLastChanged(type) != null }
 
     Column(
         modifier
@@ -505,17 +581,31 @@ private fun SettingsScreen(
                 "Ændringer af delene gemmes, når du trykker »Gem« nederst.",
             style = MaterialTheme.typography.bodySmall
         )
+        if (stillMissing.isNotEmpty()) {
+            Text(
+                "Skiftedato mangler for ${missingDateNames(stillMissing)}. Skriv i de røde felter, " +
+                    "hvor mange dage der er gået siden sidste skift, og tryk »Gem«.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = AlertRed
+            )
+        }
         PartType.entries.forEach { type ->
             PartSettings(
                 type = type,
                 intervalText = intervalTexts[type].orEmpty(),
                 onIntervalText = { intervalTexts[type] = it },
-                lastChanged = lastChangedDraft[type],
+                lastChanged = draftLastChanged(type),
                 onShift = { days ->
                     now = Instant.now()
                     lastChangedDraft[type] = shiftLastChanged(lastChangedDraft[type], days, now)
                 },
-                now = now
+                now = now,
+                daysAgoText = if (type in missingDate) daysAgoTexts[type].orEmpty() else null,
+                onDaysAgoText = { text ->
+                    now = Instant.now()
+                    daysAgoTexts[type] = text
+                }
             )
         }
 
@@ -648,10 +738,10 @@ private fun SettingsScreen(
         )
         Button(
             onClick = {
-                // Gem kun de skiftetidspunkter, der faktisk er flyttet med +/−.
+                // Gem kun de skiftetidspunkter, der faktisk er flyttet med +/− eller skrevet ind.
                 val original = state.parts.associate { it.type to it.lastChanged }
                 val moved = PartType.entries.mapNotNull { type ->
-                    lastChangedDraft[type]?.takeIf { it != original[type] }?.let { type to it }
+                    draftLastChanged(type)?.takeIf { it != original[type] }?.let { type to it }
                 }.toMap()
                 onSave(intervals, moved)
                 onBack()
@@ -754,6 +844,9 @@ private fun android.content.Context.openSettings(intent: Intent) {
 /**
  * Indstillinger for én del: "Mellem skift" (intervallet) og "Til næste skift", begge med −/+.
  * "Til næste skift" bruger intervallet, som det står i feltet lige nu.
+ *
+ * Har delen ingen gemt skiftedato, er [daysAgoText] teksten i feltet "Skiftet for … dage siden",
+ * som står i stedet for "Til næste skift". Rammen er rød, indtil der står et gyldigt antal dage.
  */
 @Composable
 private fun PartSettings(
@@ -762,25 +855,46 @@ private fun PartSettings(
     onIntervalText: (String) -> Unit,
     lastChanged: Instant?,
     onShift: (days: Int) -> Unit,
-    now: Instant
+    now: Instant,
+    daysAgoText: String?,
+    onDaysAgoText: (String) -> Unit
 ) {
     val interval = intervalText.toIntOrNull() ?: 0
     val preview = PartState(type, interval.coerceAtLeast(1), lastChanged)
-    val earliest = changedAt(MAX_DAYS_AGO, now)
     val name = type.displayName
+    val missing = daysAgoText != null && lastChanged == null
 
-    // En ramme om hver del, så de er nemme at skelne fra hinanden.
+    // En ramme om hver del, så de er nemme at skelne fra hinanden, og rød, når skiftedatoen mangler.
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = if (missing) {
+            BorderStroke(2.dp, AlertRed)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(
             Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (missing) {
+                    Text(
+                        "Skiftedato mangler",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AlertRed
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Mellem skift",
@@ -806,46 +920,101 @@ private fun PartSettings(
                     onIntervalText((interval + 1).toString())
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Til næste skift",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.width(SettingsLabelWidth)
-                )
-                StepButton(
-                    "−",
-                    "$name: næste skift én dag tidligere",
-                    enabled = lastChanged == null || lastChanged > earliest
-                ) { onShift(-1) }
-                Column(
-                    Modifier.weight(1f).padding(horizontal = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        countdownText(preview, now),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        preview.nextChange()?.let { formatDay(it) } ?: "Tryk +, hvis den er skiftet nu",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2
-                    )
-                }
-                // Et skift kan ikke ligge i fremtiden, så "+" stopper, når delen regnes som skiftet nu.
-                StepButton(
-                    "+",
-                    "$name: næste skift én dag senere",
-                    enabled = lastChanged == null || lastChanged < now
-                ) { onShift(1) }
+            if (daysAgoText != null) {
+                DaysAgoRow(name, daysAgoText, onDaysAgoText, preview, now)
+            } else {
+                NextChangeRow(name, preview, onShift, now)
             }
         }
     }
+}
+
+/** "Til næste skift" med −/+, der flytter næste skift én dag pr. tryk. */
+@Composable
+private fun NextChangeRow(name: String, preview: PartState, onShift: (days: Int) -> Unit, now: Instant) {
+    val lastChanged = preview.lastChanged
+    val earliest = changedAt(MAX_DAYS_AGO, now)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Til næste skift",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(SettingsLabelWidth)
+        )
+        StepButton(
+            "−",
+            "$name: næste skift én dag tidligere",
+            enabled = lastChanged == null || lastChanged > earliest
+        ) { onShift(-1) }
+        Column(
+            Modifier.weight(1f).padding(horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                countdownText(preview, now),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                preview.nextChange()?.let { formatDay(it) } ?: "Tryk +, hvis den er skiftet nu",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
+        }
+        // Et skift kan ikke ligge i fremtiden, så "+" stopper, når delen regnes som skiftet nu.
+        StepButton(
+            "+",
+            "$name: næste skift én dag senere",
+            enabled = lastChanged == null || lastChanged < now
+        ) { onShift(1) }
+    }
+}
+
+/**
+ * "Skiftet for … dage siden" for en del uden skiftedato. Under feltet står næste skift, når der
+ * er skrevet et gyldigt antal dage, og ellers en rød opfordring.
+ */
+@Composable
+private fun DaysAgoRow(
+    name: String,
+    daysAgoText: String,
+    onDaysAgoText: (String) -> Unit,
+    preview: PartState,
+    now: Instant
+) {
+    val valid = preview.lastChanged != null
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Skiftet for",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(SettingsLabelWidth)
+        )
+        OutlinedTextField(
+            value = daysAgoText,
+            onValueChange = { input -> onDaysAgoText(input.filter(Char::isDigit).take(3)) },
+            suffix = { Text("dage siden") },
+            singleLine = true,
+            isError = !valid,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp)
+                .semantics { contentDescription = "$name: dage siden sidste skift" }
+        )
+    }
+    Text(
+        when {
+            valid -> "${detailText(preview, now)} (${countdownText(preview, now)})"
+            daysAgoText.isBlank() -> "Skriv antal dage siden sidste skift, eller 0, hvis det var i dag."
+            else -> "Skriv et tal fra 0 til $MAX_DAYS_AGO."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (valid) MaterialTheme.colorScheme.onSurfaceVariant else AlertRed
+    )
 }
 
 @Composable

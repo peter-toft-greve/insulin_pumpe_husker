@@ -14,9 +14,11 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 - Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
 - **Skift** starter nedtællingen forfra for den del. En besked under listen bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder. Beskeden har sin egen plads nederst, så den aldrig dækker et korts **Skift**-knap, og et tryk på **Fortryd** bekræftes med »Fortrudt«.
 - **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser »Skifte dato« med den valgte dato, og **✕** går tilbage til i dag. Kalendernoten får det nuværende klokkeslæt på den dato.
+- Mangler en del sin skiftedato, fx lige efter installation, står der øverst på forsiden »Skiftedato mangler for ampul og sensor« med knappen **Angiv**. Delens kort viser »Skiftedato mangler«.
 - I *Indstillinger* har hver del sin egen ramme med to rækker med **−** og **+**:
   - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
   - **Til næste skift** flytter næste skift en dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. Næste skift kan højst ligge et helt interval ude, fordi et skift ikke kan ligge i fremtiden. Rettelser her skrives ikke i kalenderen.
+  - En del uden skiftedato har rød ramme og »Skiftedato mangler«. I stedet for **Til næste skift** har den feltet **Skiftet for … dage siden**: skriv, hvor mange dage der er gået siden sidste skift (0 = i dag, højst 365). Under feltet vises datoen for næste skift. Øverst under »Dele« står med rødt, hvilke dele der mangler en dato. Heller ikke disse datoer skrives i kalenderen.
   - Ændringer af delene gemmes først, når du trykker **Gem**. **Annuller** glemmer dem.
 - Påmindelse, kalender og kalendernotens varighed gemmes, så snart du vælger dem, og vises igen, næste gang du åbner *Indstillinger*. Under »Google Kalender« står det gemte valg, fx »Valgt: »ypso«, noter på 15 min.«.
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
