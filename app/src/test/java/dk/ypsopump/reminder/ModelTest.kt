@@ -17,20 +17,47 @@ class ModelTest {
         PartState(type, interval, lastChanged)
 
     @Test
-    fun countdownShowsWholeDaysAboveOneDayAndHoursBelow() {
-        // Mere end et døgn tilbage: kun dage, rundet til nærmeste hele dag.
-        assertEquals("7 dage", formatDuration(Duration.ofDays(7).minusSeconds(20)))
-        assertEquals("2 dage", formatDuration(Duration.ofHours(37)))
-        assertEquals("1 dag", formatDuration(Duration.ofHours(30)))
-        assertEquals("1 dag", formatDuration(Duration.ofHours(24).plusMinutes(1)))
+    fun countdownShowsCalendarDaysAboveOneDayAndHoursBelow() {
+        fun after(duration: Duration) = formatTimeBetween(now, now.plus(duration), copenhagen)
+        // Mere end et døgn tilbage: antal kalenderdage fra i dag (2. dec, kl. 18:30) til datoen.
+        assertEquals("7 dage", after(Duration.ofDays(7).minusSeconds(20)))
+        assertEquals("2 dage", after(Duration.ofHours(37)))           // 4. dec kl. 07:30
+        assertEquals("2 dage", after(Duration.ofHours(30)))           // 4. dec kl. 00:30
+        assertEquals("1 dag", after(Duration.ofHours(29)))            // 3. dec kl. 23:30
+        assertEquals("1 dag", after(Duration.ofHours(24).plusMinutes(1)))
         // Et døgn eller mindre: kun timer, rundet til nærmeste hele time.
-        assertEquals("24 timer", formatDuration(Duration.ofHours(24)))
-        assertEquals("24 timer", formatDuration(Duration.ofMinutes(23 * 60 + 40)))
-        assertEquals("5 timer", formatDuration(Duration.ofMinutes(5 * 60 + 12)))
-        assertEquals("1 time", formatDuration(Duration.ofMinutes(70)))
-        assertEquals("under 1 time", formatDuration(Duration.ofMinutes(40)))
-        // Overskredet tid vises på samme måde.
-        assertEquals("3 dage", formatDuration(Duration.ofHours(-70)))
+        assertEquals("24 timer", after(Duration.ofHours(24)))
+        assertEquals("24 timer", after(Duration.ofMinutes(23 * 60 + 40)))
+        assertEquals("5 timer", after(Duration.ofMinutes(5 * 60 + 12)))
+        assertEquals("1 time", after(Duration.ofMinutes(70)))
+        assertEquals("under 1 time", after(Duration.ofMinutes(40)))
+        // Overskredet tid vises på samme måde: 29. nov kl. 20:30 er 3 dage før 2. dec.
+        assertEquals("3 dage", after(Duration.ofHours(-70)))
+    }
+
+    @Test
+    fun daysLeftMatchTheDateOfTheNextChange() {
+        // Infusionssæt skiftet sent om aftenen den 19. dec: næste skift den 22. dec kl. 22:00.
+        val lateEvening = ZonedDateTime.of(2026, 12, 19, 22, 0, 0, 0, copenhagen).toInstant()
+        val infusion = part(PartType.INFUSION_SET, 3, lateEvening)
+        fun on(day: Int, hour: Int) = ZonedDateTime.of(2026, 12, day, hour, 0, 0, 0, copenhagen).toInstant()
+
+        // Om morgenen den 21. er der 38 timer til, men skiftet er i morgen: 1 dag, ikke 2.
+        assertEquals("om 1 dag", countdownText(infusion, on(21, 8), copenhagen))
+        assertEquals("tirsdag den 22. dec", formatDay(infusion.nextChange(copenhagen)!!, copenhagen))
+        // Om morgenen den 20.: 62 timer, men 2 dage til den 22.
+        assertEquals("om 2 dage", countdownText(infusion, on(20, 8), copenhagen))
+        // Sidste døgn: timer.
+        assertEquals("om 2 timer", countdownText(infusion, on(22, 20), copenhagen))
+
+        // Skiftet tidligt om morgenen den 19.: næste skift den 22. kl. 06:00.
+        val earlyMorning = part(PartType.INFUSION_SET, 3, on(19, 6))
+        assertEquals("om 2 dage", countdownText(earlyMorning, on(20, 5), copenhagen))
+        assertEquals("om 1 dag", countdownText(earlyMorning, on(21, 5), copenhagen))
+        assertEquals("om 22 timer", countdownText(earlyMorning, on(21, 8), copenhagen))
+
+        // Overskredet: dage tælles også efter datoen. Skulle skiftes den 22. kl. 22:00.
+        assertEquals("2 dage for sent", countdownText(infusion, on(24, 8), copenhagen))
     }
 
     @Test
@@ -72,7 +99,7 @@ class ModelTest {
 
         // Ampul skiftet for to dage siden med 7 dages interval: 5 dage tilbage.
         val ampoule = part(PartType.AMPOULE, 7, twoDaysAgo)
-        assertEquals("om 5 dage", countdownText(ampoule, now))
+        assertEquals("om 5 dage", countdownText(ampoule, now, copenhagen))
     }
 
     @Test
@@ -81,10 +108,10 @@ class ModelTest {
         // "+" ved "Til næste skift": næste skift en dag senere.
         val later = shiftLastChanged(twoDaysAgo, 1, now, copenhagen)
         assertEquals(changedAt(1, now, copenhagen), later)
-        assertEquals("om 6 dage", countdownText(part(PartType.AMPOULE, 7, later), now))
+        assertEquals("om 6 dage", countdownText(part(PartType.AMPOULE, 7, later), now, copenhagen))
         // "−": næste skift en dag tidligere.
         val earlier = shiftLastChanged(twoDaysAgo, -1, now, copenhagen)
-        assertEquals("om 4 dage", countdownText(part(PartType.AMPOULE, 7, earlier), now))
+        assertEquals("om 4 dage", countdownText(part(PartType.AMPOULE, 7, earlier), now, copenhagen))
     }
 
     @Test

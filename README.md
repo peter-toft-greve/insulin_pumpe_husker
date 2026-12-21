@@ -10,7 +10,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 
 ## Funktioner
 
-- Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling, datoen for næste skift (fx »Næste skift fredag den 11. dec«) og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«).
+- Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling, datoen for næste skift (fx »Næste skift fredag den 11. dec«) og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«). Dagene tælles i kalenderdage frem til datoen for næste skift, så tallet altid passer med datoen, uanset hvornår på dagen delen blev skiftet: skal den skiftes i morgen aften, står der »om 1 dag«.
 - Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
 - **Skift** starter nedtællingen forfra for den del. En besked under listen bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder. Beskeden har sin egen plads nederst, så den aldrig dækker et korts **Skift**-knap, og et tryk på **Fortryd** bekræftes med »Fortrudt«.
 - **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser »Skifte dato« med den valgte dato, og **✕** går tilbage til i dag. Kalendernoten får det nuværende klokkeslæt på den dato.

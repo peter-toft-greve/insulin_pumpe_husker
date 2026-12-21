@@ -5,7 +5,9 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.abs
 
 /** De fem forbrugsdele, der skal skiftes med faste mellemrum. */
 enum class PartType(val id: String, val displayName: String, val defaultIntervalDays: Int) {
@@ -183,15 +185,20 @@ private const val SECONDS_PER_HOUR = 60L * 60
 private const val SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR
 
 /**
- * Grov nedtælling med én enhed: hele dage, når der er mere end et døgn tilbage ("3 dage"),
- * ellers hele timer ("5 timer"), og "under 1 time" i den sidste time.
- * Dage og timer rundes til nærmeste hele tal.
+ * Grov nedtælling med én enhed for tiden mellem [from] og [to] (i vilkårlig rækkefølge).
+ * Er der mere end et døgn imellem, vises antal kalenderdage mellem de to datoer ("3 dage"), så
+ * tallet passer med datoen for næste skift, uanset hvornår på dagen delen blev skiftet: skal den
+ * skiftes i morgen aften, står der "1 dag", også selv om der er 38 timer til.
+ * Ellers vises hele timer, rundet til nærmeste hele time ("5 timer"), og "under 1 time" i den
+ * sidste time.
  */
-fun formatDuration(duration: Duration): String {
-    val seconds = duration.abs().seconds
+fun formatTimeBetween(from: Instant, to: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val seconds = Duration.between(from, to).abs().seconds
     return when {
         seconds > SECONDS_PER_DAY -> {
-            val days = (seconds + SECONDS_PER_DAY / 2) / SECONDS_PER_DAY
+            val dates = listOf(from, to).map { it.atZone(zone).toLocalDate() }
+            // Mindst 1: ved skift til vintertid kan et døgn og lidt til falde på samme dato.
+            val days = abs(ChronoUnit.DAYS.between(dates[0], dates[1])).coerceAtLeast(1)
             if (days == 1L) "1 dag" else "$days dage"
         }
         seconds >= SECONDS_PER_HOUR -> {
@@ -202,9 +209,10 @@ fun formatDuration(duration: Duration): String {
     }
 }
 
-fun countdownText(part: PartState, now: Instant): String {
-    val left = part.remaining(now) ?: return "Skiftedato mangler"
-    return if (left.isNegative) "${formatDuration(left)} for sent" else "om ${formatDuration(left)}"
+fun countdownText(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val next = part.nextChange(zone) ?: return "Skiftedato mangler"
+    val left = formatTimeBetween(now, next, zone)
+    return if (next.isBefore(now)) "$left for sent" else "om $left"
 }
 
 fun detailText(part: PartState, now: Instant): String {
@@ -260,7 +268,7 @@ fun partsToRemind(parts: List<PartState>, now: Instant, zone: ZoneId = ZoneId.sy
 /** Hvornår delen skal skiftes, til påmindelsen: "i dag kl. 21:00", "i morgen kl. 07:30" eller "5 timer for sent". */
 fun reminderWhen(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
     val next = part.nextChange(zone) ?: return "ikke registreret"
-    if (!next.isAfter(now)) return "${formatDuration(Duration.between(next, now))} for sent"
+    if (!next.isAfter(now)) return "${formatTimeBetween(next, now, zone)} for sent"
     val nextLocal = next.atZone(zone)
     val today = now.atZone(zone).toLocalDate()
     val day = when (nextLocal.toLocalDate()) {

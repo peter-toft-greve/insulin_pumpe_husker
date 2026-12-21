@@ -179,12 +179,13 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
 private fun changeMessage(result: ChangeResult): String {
     val part = result.part
     val changed = part.lastChanged?.let { " ${formatDay(it)}" }.orEmpty()
-    val next = part.nextChange()?.let { " ${formatDay(it)}" }.orEmpty()
-    val left = part.remaining(Instant.now())
+    val nextChange = part.nextChange()
+    val next = nextChange?.let { " ${formatDay(it)}" }.orEmpty()
+    val now = Instant.now()
     val leftText = when {
-        left == null -> ""
-        left.isNegative -> " – allerede overskredet"
-        else -> " (om ${formatDuration(left)})"
+        nextChange == null -> ""
+        nextChange.isBefore(now) -> " – allerede overskredet"
+        else -> " (om ${formatTimeBetween(now, nextChange)})"
     }
     val base = "${part.type.displayName} skiftet$changed. Næste skift$next$leftText."
     return when {
