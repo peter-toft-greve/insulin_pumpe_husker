@@ -19,7 +19,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
   - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
   - **Til næste skift** flytter næste skift en dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. Næste skift kan højst ligge et helt interval ude, fordi et skift ikke kan ligge i fremtiden. Rettelser her skrives ikke i kalenderen.
   - En del uden skiftedato har rød ramme og »Skiftedato mangler«. I stedet for **Til næste skift** har den feltet **Skiftet for … dage siden**: skriv, hvor mange dage der er gået siden sidste skift (0 = i dag, højst 365). Under feltet vises datoen for næste skift. Øverst under »Dele« står med rødt, hvilke dele der mangler en dato. Heller ikke disse datoer skrives i kalenderen.
-  - Ændringer af delene gemmes først, når du trykker **Gem**. **Annuller** glemmer dem.
+  - Ændringer af delene gemmes, når du trykker **Gem** eller går tilbage med telefonens tilbage-knap eller -bevægelse. En besked nederst bekræfter det. **Annuller** glemmer dem. Et ugyldigt felt, fx et tomt interval, gemmes ikke, og beskeden siger hvilket.
 - Påmindelse, kalender og kalendernotens varighed gemmes, så snart du vælger dem, og vises igen, næste gang du åbner *Indstillinger*. Under »Google Kalender« står det gemte valg, fx »Valgt: »ypso«, noter på 15 min.«.
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
 - Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
@@ -106,7 +106,7 @@ Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalender
 
 ### Bestillingsinfo
 
-*Indstillinger → Bestilling → Bestillingsinfo* er en undermenu med oplysningerne, der udfyldes. De gemmes kun på telefonen, når du trykker **Gem**.
+*Indstillinger → Bestilling → Bestillingsinfo* er en undermenu med oplysningerne, der udfyldes. De gemmes kun på telefonen, når du trykker **Gem** eller går tilbage. **Annuller** glemmer ændringerne. Går du tilbage med en ugyldig webadresse, et postnummer uden 4 cifre eller en ugyldig fødselsdato, beholdes den gemte værdi for det felt.
 
 - **Webadresse**: bestillingsformularen. Standard er mylife-formularen ovenfor. Adressen skal starte med `https://`.
 - **Vælg Region**: Region Hovedstaden, Sjælland, Syd, Midt eller Nord.

@@ -325,3 +325,58 @@ fun reminderWhen(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefa
 /** Én linje i påmindelsen, fx "Infusionssæt: i dag kl. 21:00". */
 fun reminderLine(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     "${part.type.displayName}: ${reminderWhen(part, now, zone)}"
+
+/**
+ * Ændringerne af delene i Indstillinger, klar til at gemme: kun intervaller og skiftetidspunkter,
+ * der er ændret og gyldige. [invalid] er delene med et ugyldigt felt (tomt interval eller et for
+ * stort antal dage i »Skiftet for«); de ugyldige værdier gemmes ikke.
+ */
+data class PartChanges(
+    val intervals: Map<PartType, Int>,
+    val lastChanged: Map<PartType, Instant>,
+    val invalid: List<PartType>
+) {
+    val isEmpty: Boolean get() = intervals.isEmpty() && lastChanged.isEmpty()
+}
+
+/**
+ * Sammenligner kladderne i Indstillinger med de gemte [parts]. [intervalTexts] er felterne
+ * »Mellem skift«, [lastChangedDrafts] de nye skiftetidspunkter (null = ingen), og [invalidDates]
+ * de dele, hvor »Skiftet for … dage siden« har et ugyldigt tal.
+ */
+fun partChanges(
+    parts: List<PartState>,
+    intervalTexts: Map<PartType, String>,
+    lastChangedDrafts: Map<PartType, Instant?>,
+    invalidDates: Set<PartType> = emptySet()
+): PartChanges {
+    val intervals = mutableMapOf<PartType, Int>()
+    val lastChanged = mutableMapOf<PartType, Instant>()
+    val invalid = invalidDates.toMutableSet()
+    for (part in parts) {
+        val text = intervalTexts[part.type]
+        if (text != null) {
+            val days = text.trim().toIntOrNull()
+            when {
+                days == null || days !in 1..MAX_INTERVAL_DAYS -> invalid += part.type
+                days != part.intervalDays -> intervals[part.type] = days
+            }
+        }
+        val draft = lastChangedDrafts[part.type]
+        if (draft != null && draft != part.lastChanged) lastChanged[part.type] = draft
+    }
+    return PartChanges(intervals, lastChanged, invalid.sortedBy { it.ordinal })
+}
+
+/**
+ * Beskeden, når man går tilbage fra Indstillinger, og ændringerne af delene er gemt. Null, når
+ * der ikke var noget at gemme.
+ */
+fun partChangesMessage(changes: PartChanges): String? {
+    val invalid = danishList(changes.invalid.map { it.noun })
+    return when {
+        changes.invalid.isEmpty() -> if (changes.isEmpty) null else "Ændringerne af delene er gemt."
+        changes.isEmpty -> "Ikke gemt: et ugyldigt felt for $invalid."
+        else -> "Ændringerne af delene er gemt, undtagen et ugyldigt felt for $invalid."
+    }
+}

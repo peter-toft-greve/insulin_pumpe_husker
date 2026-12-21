@@ -216,6 +216,12 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                 },
                 onSaveOrderInfo = viewModel::saveOrderInfo,
                 onCloseOrderInfo = { screen = orderInfoFrom },
+                onNotice = { message ->
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(message)
+                    }
+                },
                 onBack = { screen = Screen.PARTS },
                 modifier = Modifier.padding(padding)
             )
@@ -579,12 +585,14 @@ private fun SettingsScreen(
     onOpenOrderInfo: () -> Unit,
     onSaveOrderInfo: (OrderInfo) -> Unit,
     onCloseOrderInfo: () -> Unit,
+    /** Viser en kort besked nederst, fx at ændringerne er gemt. */
+    onNotice: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    // Kladder for delene: de gemmes først, når der trykkes "Gem". Kalender, notens varighed og
-    // påmindelse gemmes derimod, så snart de vælges, og vises fra det gemte (state).
+    // Kladder for delene: de gemmes først, når der trykkes "Gem" eller gås tilbage. Kalender,
+    // notens varighed og påmindelse gemmes derimod, så snart de vælges, og vises fra det gemte (state).
     val intervalTexts = remember(state.parts) {
         mutableStateMapOf<PartType, String>().apply {
             state.parts.forEach { put(it.type, it.intervalDays.toString()) }
@@ -661,15 +669,38 @@ private fun SettingsScreen(
         }
     }
 
+    // Ændringerne af delene, som »Gem« og tilbage gemmer. Et tomt felt »Skiftet for« er i orden
+    // (delen mangler så stadig sin dato), men ikke et for stort tal.
+    fun changes(): PartChanges = partChanges(
+        parts = state.parts,
+        intervalTexts = intervalTexts,
+        lastChangedDrafts = PartType.entries.associateWith { draftLastChanged(it) },
+        invalidDates = missingDate.filterTo(mutableSetOf()) { type ->
+            !daysAgoTexts[type].isNullOrBlank() && draftLastChanged(type) == null
+        }
+    )
+
+    // Tilbage (knappen eller bevægelsen) gemmer de gyldige ændringer ligesom »Gem«, så en dato,
+    // der lige er skrevet ind, ikke forsvinder. Kun »Annuller« glemmer ændringerne.
+    BackHandler(enabled = !showOrderInfo) {
+        val changes = changes()
+        if (!changes.isEmpty) onSave(changes.intervals, changes.lastChanged)
+        partChangesMessage(changes)?.let(onNotice)
+        onBack()
+    }
+
     if (showOrderInfo) {
-        OrderInfoScreen(info = state.order, onSave = onSaveOrderInfo, onBack = onCloseOrderInfo, modifier = modifier)
+        OrderInfoScreen(
+            info = state.order,
+            onSave = onSaveOrderInfo,
+            onNotice = onNotice,
+            onBack = onCloseOrderInfo,
+            modifier = modifier
+        )
         return
     }
 
-    val intervals = PartType.entries.associateWith { intervalTexts[it]?.toIntOrNull() ?: 0 }
-    // Et tomt felt »Skiftet for« er i orden (delen mangler så stadig sin dato), men ikke et for stort tal.
-    val allValid = intervals.values.all { it > 0 } &&
-        missingDate.all { type -> daysAgoTexts[type].isNullOrBlank() || draftLastChanged(type) != null }
+    val allValid = changes().invalid.isEmpty()
 
     Column(
         modifier
@@ -683,7 +714,8 @@ private fun SettingsScreen(
         Text(
             "»Mellem skift« er antal dage mellem hvert skift. »Til næste skift« flytter næste " +
                 "skift én dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. " +
-                "Ændringer af delene gemmes, når du trykker »Gem« nederst.",
+                "Ændringer af delene gemmes, når du trykker »Gem« nederst eller går tilbage. " +
+                "»Annuller« glemmer dem.",
             style = MaterialTheme.typography.bodySmall
         )
         if (stillMissing.isNotEmpty()) {
@@ -859,19 +891,17 @@ private fun SettingsScreen(
 
         Text(
             "Android-version, påmindelse, kalender og notens varighed gemmes, så snart du vælger dem, og " +
-                "Bestillingsinfo har sin egen »Gem«. »Gem« og »Annuller« her gælder kun ændringer " +
-                "af delene øverst.",
+                "Bestillingsinfo har sin egen »Gem«. »Gem« (eller tilbage) og »Annuller« her gælder " +
+                "kun ændringer af delene øverst.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(
             onClick = {
-                // Gem kun de skiftetidspunkter, der faktisk er flyttet med +/− eller skrevet ind.
-                val original = state.parts.associate { it.type to it.lastChanged }
-                val moved = PartType.entries.mapNotNull { type ->
-                    draftLastChanged(type)?.takeIf { it != original[type] }?.let { type to it }
-                }.toMap()
-                onSave(intervals, moved)
+                // Gem kun det, der faktisk er ændret: intervaller og skiftetidspunkter, der er
+                // flyttet med +/− eller skrevet ind.
+                val changes = changes()
+                onSave(changes.intervals, changes.lastChanged)
                 onBack()
             },
             enabled = allValid,

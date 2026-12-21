@@ -8,6 +8,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,12 +53,13 @@ import org.json.JSONObject
 
 /**
  * »Bestillingsinfo« under Indstillinger: oplysningerne, der udfyldes i bestillingsformularen.
- * Ændringerne gemmes først, når der trykkes »Gem«.
+ * Ændringerne gemmes, når der trykkes »Gem« eller gås tilbage; »Annuller« glemmer dem.
  */
 @Composable
 fun OrderInfoScreen(
     info: OrderInfo,
     onSave: (OrderInfo) -> Unit,
+    onNotice: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -71,6 +73,14 @@ fun OrderInfoScreen(
     val postalValid = draft.postalCode.isEmpty() || isValidPostalCode(draft.postalCode)
     val birthValid = draft.birthDate.isEmpty() || parseBirthDate(draft.birthDate) != null
     val allValid = urlValid && postalValid && birthValid
+
+    // Tilbage gemmer de gyldige felter ligesom »Gem«, så det skrevne ikke forsvinder.
+    BackHandler {
+        val result = orderInfoOnBack(draft, info)
+        if (result.info != info) onSave(result.info)
+        orderInfoBackMessage(result, info)?.let(onNotice)
+        onBack()
+    }
 
     Column(
         modifier
@@ -88,7 +98,8 @@ fun OrderInfoScreen(
         )
         Text(
             "Du kan også udfylde formularen på siden og trykke »Husk« øverst. Så gemmes " +
-                "oplysningerne her. De gemmes kun på telefonen. Tomme felter lades tomme i formularen.",
+                "oplysningerne her. De gemmes kun på telefonen, når du trykker »Gem« eller går " +
+                "tilbage. Tomme felter lades tomme i formularen.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

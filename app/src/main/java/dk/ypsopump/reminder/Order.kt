@@ -312,3 +312,23 @@ fun orderInfoFromForm(
     )
     return CapturedOrderInfo(info, rejected)
 }
+
+/**
+ * Bestillingsinfo, når man går tilbage uden at trykke »Gem«: de gyldige felter fra [draft] gemmes
+ * oven i [saved]. En ugyldig webadresse, et postnummer uden 4 cifre eller en ugyldig fødselsdato
+ * beholder den gemte værdi og kommer med i [CapturedOrderInfo.rejected].
+ */
+fun orderInfoOnBack(draft: OrderInfo, saved: OrderInfo, today: LocalDate = LocalDate.now()): CapturedOrderInfo {
+    val fromFields = orderInfoFromForm(draft.formValues(), saved, today)
+    val urlValid = isValidOrderUrl(draft.url)
+    val url = if (urlValid) draft.url.trim() else saved.url
+    val rejected = fromFields.rejected + if (urlValid) emptyList() else listOf("webadresse (skal starte med https://)")
+    return CapturedOrderInfo(fromFields.info.copy(url = url), rejected)
+}
+
+/** Beskeden efter [orderInfoOnBack]. Null, når intet er ændret. */
+fun orderInfoBackMessage(result: CapturedOrderInfo, saved: OrderInfo): String? = when {
+    result.rejected.isEmpty() -> if (result.info == saved) null else "Bestillingsinfo er gemt."
+    result.info == saved -> "Ikke gemt: ${danishList(result.rejected)}."
+    else -> "Bestillingsinfo er gemt. Ikke gemt: ${danishList(result.rejected)}."
+}
