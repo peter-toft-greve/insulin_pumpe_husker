@@ -2,7 +2,7 @@ package dk.ypsopump.reminder
 
 /**
  * Tjek af telefonens Android-version mod den højeste version, som YpsoPump-appen understøtter.
- * Den højeste version vælger man selv i Indstillinger og retter, når YpsoPump-appen får
+ * Den højeste version vælger man selv under ☰ → Android-version og retter, når YpsoPump-appen får
  * understøttelse af en nyere version. Det gælder YpsoPump-appen, ikke denne app.
  */
 
@@ -62,14 +62,14 @@ fun androidStatusText(current: Int, maxSupported: Int?): String {
     return when (androidSupport(current, maxSupported)) {
         AndroidSupport.NOT_SET ->
             "$phone\nHøjeste Android-version, som YpsoPump-appen understøtter: ikke valgt.\n\n" +
-                "Vælg den i Indstillinger, så bliver ikonet grønt eller rødt."
+                "Vælg den med »Ret version« eller under ☰ → Android-version, så bliver ikonet grønt eller rødt."
         AndroidSupport.SUPPORTED ->
             "$phone\nHøjeste Android-version, som YpsoPump-appen understøtter: Android $maxSupported.\n\n" +
                 "Telefonens Android-version er understøttet."
         AndroidSupport.TOO_NEW ->
             "$phone\nHøjeste Android-version, som YpsoPump-appen understøtter: Android $maxSupported.\n\n" +
                 "Telefonen har en nyere Android-version, end YpsoPump-appen understøtter. Ret den " +
-                "højeste version i Indstillinger, når YpsoPump-appen understøtter Android $current."
+                "højeste version med »Ret version«, når YpsoPump-appen understøtter Android $current."
     }
 }
 

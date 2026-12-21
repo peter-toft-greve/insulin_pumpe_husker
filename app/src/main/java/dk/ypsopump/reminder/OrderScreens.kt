@@ -8,8 +8,6 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,12 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,7 +47,7 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * »Bestillingsinfo« under Indstillinger: oplysningerne, der udfyldes i bestillingsformularen.
+ * »Bestillingsinfo« i menuen: oplysningerne, der udfyldes i bestillingsformularen.
  * Ændringerne gemmes, når der trykkes »Gem« eller gås tilbage; »Annuller« glemmer dem.
  */
 @Composable
@@ -74,21 +69,21 @@ fun OrderInfoScreen(
     val birthValid = draft.birthDate.isEmpty() || parseBirthDate(draft.birthDate) != null
     val allValid = urlValid && postalValid && birthValid
 
-    // Tilbage gemmer de gyldige felter ligesom »Gem«, så det skrevne ikke forsvinder.
-    BackHandler {
-        val result = orderInfoOnBack(draft, info)
-        if (result.info != info) onSave(result.info)
-        orderInfoBackMessage(result, info)?.let(onNotice)
-        onBack()
-    }
-
-    Column(
-        modifier
-            .fillMaxSize()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+    SettingsPage(
+        canSave = allValid,
+        onSave = {
+            onSave(draft.trimmed())
+            onBack()
+        },
+        onCancel = onBack,
+        // Tilbage gemmer de gyldige felter ligesom »Gem«, så det skrevne ikke forsvinder.
+        onBackSave = {
+            val result = orderInfoOnBack(draft, info)
+            if (result.info != info) onSave(result.info)
+            orderInfoBackMessage(result, info)?.let(onNotice)
+            onBack()
+        },
+        modifier = modifier
     ) {
         Text(
             "Når du trykker »Bestil« på forsiden, åbnes bestillingsformularen i appen, og felterne " +
@@ -190,18 +185,6 @@ fun OrderInfoScreen(
             { draft = draft.copy(hospital = it) },
             capitalization = KeyboardCapitalization.Sentences
         )
-
-        Button(
-            onClick = {
-                onSave(draft.trimmed())
-                onBack()
-            },
-            enabled = allValid,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Gem")
-        }
-        TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) { Text("Annuller") }
     }
 }
 

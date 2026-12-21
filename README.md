@@ -13,16 +13,17 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 - Alle fem dele og **Bestil nye dele** kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling, datoen for næste skift (fx »Næste skift fredag den 11. dec«) og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«). Dagene tælles i kalenderdage frem til datoen for næste skift, så tallet altid passer med datoen, uanset hvornår på dagen delen blev skiftet: skal den skiftes i morgen aften, står der »om 1 dag«.
 - Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
 - **Skift** starter nedtællingen forfra for den del. En besked under listen bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder. Beskeden har sin egen plads nederst, så den aldrig dækker et korts **Skift**-knap, og et tryk på **Fortryd** bekræftes med »Fortrudt«.
-- **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser »Skifte dato« med den valgte dato, og **✕** går tilbage til i dag. Kalendernoten får det nuværende klokkeslæt på den dato.
+- **dag −1** i topbjælken flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser »Skifte dato« med den valgte dato, og **✕** går tilbage til i dag. Kalendernoten får det nuværende klokkeslæt på den dato.
 - Mangler en del sin skiftedato, fx lige efter installation, står der øverst på forsiden »Skiftedato mangler for ampul og sensor« med knappen **Angiv**. Delens kort viser »Skiftedato mangler«.
-- I *Indstillinger* har hver del sin egen ramme med to rækker med **−** og **+**:
+- Indstillingerne ligger i menuen **☰** øverst til venstre på forsiden, med én side pr. emne: *Dele*, *Bestillingsinfo*, *Android-version*, *Påmindelse* og *Google Kalender*. Under hvert punkt i menuen står kort, hvad der er valgt, og med rødt, hvis noget mangler, fx en skiftedato. Nederst i menuen står appens version.
+- Hver side har **Annuller** og **Gem** fast nederst, så de altid kan ses. **Gem**, pilen **←** i topbjælken og telefonens tilbage-knap eller -bevægelse gemmer ændringerne på siden og går tilbage til forsiden. En besked nederst bekræfter det, når du går tilbage. **Annuller** glemmer dem. Et ugyldigt felt, fx et tomt interval, gemmes ikke, og beskeden siger hvilket.
+- På siden *Dele* har hver del sin egen ramme med to rækker med **−** og **+**:
   - **Mellem skift** er antal dage mellem hvert skift. Du kan også skrive tallet direkte.
   - **Til næste skift** flytter næste skift en dag frem eller tilbage pr. tryk, fx hvis appen ikke passer med pumpen. Næste skift kan højst ligge et helt interval ude, fordi et skift ikke kan ligge i fremtiden. Rettelser her skrives ikke i kalenderen.
-  - En del uden skiftedato har rød ramme og »Skiftedato mangler«. I stedet for **Til næste skift** har den feltet **Skiftet for … dage siden**: skriv, hvor mange dage der er gået siden sidste skift (0 = i dag, højst 365). Under feltet vises datoen for næste skift. Øverst under »Dele« står med rødt, hvilke dele der mangler en dato. Heller ikke disse datoer skrives i kalenderen.
-  - Ændringer af delene gemmes, når du trykker **Gem** eller går tilbage med telefonens tilbage-knap eller -bevægelse. En besked nederst bekræfter det. **Annuller** glemmer dem. Et ugyldigt felt, fx et tomt interval, gemmes ikke, og beskeden siger hvilket.
-- Påmindelse, kalender og kalendernotens varighed gemmes, så snart du vælger dem, og vises igen, næste gang du åbner *Indstillinger*. Under »Google Kalender« står det gemte valg, fx »Valgt: »ypso«, noter på 15 min.«.
+  - En del uden skiftedato har rød ramme og »Skiftedato mangler«. I stedet for **Til næste skift** har den feltet **Skiftet for … dage siden**: skriv, hvor mange dage der er gået siden sidste skift (0 = i dag, højst 365). Under feltet vises datoen for næste skift. Øverst på siden står med rødt, hvilke dele der mangler en dato. Heller ikke disse datoer skrives i kalenderen.
+- På siden *Google Kalender* står det valgte, fx »Valgt: »ypso«, noter på 15 min.«.
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
-- Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
+- Kalendernoter (valgfrit): vælg en kalender under *☰ → Google Kalender*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
 - Android-ikonet øverst til højre på forsiden er grønt, når telefonens Android-version er understøttet af YpsoPump-appen, og rødt, når telefonen har en nyere version. Se [Android-version](#android-version).
 - **Bestil nye dele** (standard hver 30. dag) tæller ned som delene. **Bestil** registrerer bestillingen og åbner bestillingsformularen udfyldt med dine oplysninger. Se [Bestilling](#bestilling).
 - Alt gemmes på telefonen (DataStore).
@@ -60,7 +61,7 @@ APK'en lægges i `app/build/outputs/apk/debug/app-debug.apk`.
 [`.github/workflows/android.yml`](.github/workflows/android.yml) bygger appen ved **hvert push til `master`** (og `main`), ved pull requests og ved manuel kørsel (*Actions → Android-bygning → Run workflow*). Bygninger på `master` bliver aldrig annulleret eller sprunget over, selv om du pusher igen hurtigt. Kun forældede pull request-bygninger annulleres. GitHub bygger én gang pr. push, for det nyeste commit i pushet.
 
 - APK'en uploades som en almindelig `.apk`-fil (ikke en zip) med versionen i navnet, fx `ypsopump-reminder-0.3.0.apk`. Du finder den under *Artifacts* på kørslens oversigtsside.
-- Versionen kommer fra git-tags (se [Versioner](#versioner)) og står nederst i *Indstillinger*. Kørselsnummeret bruges som `versionCode`.
+- Versionen kommer fra git-tags (se [Versioner](#versioner)) og står nederst i menuen **☰**. Kørselsnummeret bruges som `versionCode`.
 - Unit testene (`testDebugUnitTest`) skal bestå. Fejl fra Kotlin-compileren vises som annoteringer på commit'et.
 - Android lint kører, efter at APK'en er uploadet. APK'en kan altså altid hentes, men lint-fejl får kørslen til at fejle (detaljer i artefaktet `reports`).
 - Et push af et tag som `release/0.3.0` (eller `v0.3.0`) bygger den version og opretter en GitHub-release med APK'en vedhæftet. Det er den nemmeste måde at hente den på en telefon.
@@ -95,7 +96,7 @@ Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/d
 
 ## Bestilling
 
-Det sjette kort, **Bestil nye dele**, har standardinterval 30 dage og virker som de andre: nedtælling, farver, påmindelse, **dag −1**, **Fortryd** og intervallet i *Indstillinger*. Kalendernoten hedder `ypso: nye dele bestilt 02-12-2026 18:30`.
+Det sjette kort, **Bestil nye dele**, har standardinterval 30 dage og virker som de andre: nedtælling, farver, påmindelse, **dag −1**, **Fortryd** og intervallet under *☰ → Dele*. Kalendernoten hedder `ypso: nye dele bestilt 02-12-2026 18:30`.
 
 Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalendernoten åbner den [bestillingsformularen hos mylife Diabetescare](https://www.mylife-diabetescare.com/da-DK/vores-produkter/infusionssystemer/ypsopump-insulinpumpe/ypsopump-bestillingsblanket-opfolgningskrav) i appen og udfylder den med oplysningerne fra *Bestillingsinfo*. Er **dag −1** valgt, åbnes formularen ikke, fordi der så allerede er bestilt.
 
@@ -106,7 +107,7 @@ Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalender
 
 ### Bestillingsinfo
 
-*Indstillinger → Bestilling → Bestillingsinfo* er en undermenu med oplysningerne, der udfyldes. De gemmes kun på telefonen, når du trykker **Gem** eller går tilbage. **Annuller** glemmer ændringerne. Går du tilbage med en ugyldig webadresse, et postnummer uden 4 cifre eller en ugyldig fødselsdato, beholdes den gemte værdi for det felt.
+*☰ → Bestillingsinfo* er siden med oplysningerne, der udfyldes. De gemmes kun på telefonen, når du trykker **Gem** eller går tilbage. **Annuller** glemmer ændringerne. Går du tilbage med en ugyldig webadresse, et postnummer uden 4 cifre eller en ugyldig fødselsdato, beholdes den gemte værdi for det felt.
 
 - **Webadresse**: bestillingsformularen. Standard er mylife-formularen ovenfor. Adressen skal starte med `https://`.
 - **Vælg Region**: Region Hovedstaden, Sjælland, Syd, Midt eller Nord.
@@ -118,7 +119,7 @@ Appen finder felterne ud fra formularens egne feltnavne. Ændrer mylife formular
 
 ## Android-version
 
-YpsoPump-appen understøtter kun bestemte Android-versioner, og en opdatering af telefonen kan komme før YpsoPump-appen. Under *Indstillinger → Android-version* vælger du med **−** og **+** den højeste Android-version, som YpsoPump-appen understøtter (det første tryk vælger telefonens egen version). Du retter den selv, når YpsoPump-appen understøtter en nyere version. **Ryd valget** fjerner den igen. Valget gemmes med det samme.
+YpsoPump-appen understøtter kun bestemte Android-versioner, og en opdatering af telefonen kan komme før YpsoPump-appen. Under *☰ → Android-version* vælger du med **−** og **+** den højeste Android-version, som YpsoPump-appen understøtter (det første tryk vælger telefonens egen version). Du retter den selv, når YpsoPump-appen understøtter en nyere version. **Ryd valget** fjerner den igen. Valget gemmes med **Gem** eller tilbage.
 
 Android-ikonet øverst til højre på forsiden viser resultatet:
 
@@ -126,29 +127,29 @@ Android-ikonet øverst til højre på forsiden viser resultatet:
 - **Rødt**: telefonen har en nyere Android-version end den valgte.
 - **Gråt**: der er ikke valgt en højeste version endnu.
 
-Et tryk på ikonet viser telefonens Android-version og den højeste version, YpsoPump-appen understøtter, med en knap til *Indstillinger*. Tjekket gælder YpsoPump-appen, ikke denne app, som kører på Android 8 og nyere.
+Et tryk på ikonet viser telefonens Android-version og den højeste version, YpsoPump-appen understøtter, med knappen **Ret version**, der åbner *☰ → Android-version*. Tjekket gælder YpsoPump-appen, ikke denne app, som kører på Android 8 og nyere.
 
 Android-robotten er gengivet eller ændret ud fra arbejde skabt og delt af Google og brugt i henhold til vilkårene i [Creative Commons 3.0 Attribution-licensen](https://creativecommons.org/licenses/by/3.0/).
 
 ## Påmindelse
 
-Slå *Daglig påmindelse* til i *Indstillinger*, og vælg et klokkeslæt med **−** og **+** (en halv time pr. tryk, standard kl. 08:00). Hver dag på det klokkeslæt kommer der én popup, hvis en del er overskredet eller skal skiftes inden samme klokkeslæt dagen efter, fx »Infusionssæt: i dag kl. 21:00« eller »Ampul: i morgen kl. 07:30«. Ellers kommer der ingen beskeder, og der kommer aldrig beskeder på andre tidspunkter, heller ikke om natten.
+Slå *Daglig påmindelse* til under *☰ → Påmindelse*, og vælg et klokkeslæt med **−** og **+** (en halv time pr. tryk, standard kl. 08:00). Hver dag på det klokkeslæt kommer der én popup, hvis en del er overskredet eller skal skiftes inden samme klokkeslæt dagen efter, fx »Infusionssæt: i dag kl. 21:00« eller »Ampul: i morgen kl. 07:30«. Ellers kommer der ingen beskeder, og der kommer aldrig beskeder på andre tidspunkter, heller ikke om natten.
 
 Reglen dækker hele døgnet frem i stedet for fx 12 timer. Med en fast grænse på 12 timer ville et skift kl. 21 aldrig få en påmindelse kl. 08 (der er 13 timer til), og næste dags påmindelse ville komme for sent. Nu får hvert skift en besked, før det skal ske, også når det falder om aftenen eller natten.
 
 - Overskredne dele kommer med i påmindelsen hver dag, indtil du trykker **Skift**.
 - Når du trykker **Skift**, opdateres påmindelsen i notifikationerne, og den forsvinder, når der ikke er mere at skifte.
-- Android 13 og nyere kræver, at du tillader beskeder. Appen spørger, når du slår påmindelsen til, og ellers er der en knap i *Indstillinger*.
-- Uden tilladelsen *Alarmer og påmindelser* (Android 12 og nyere) kan Android udskyde beskeden op til en time. *Indstillinger* har en knap, der åbner siden, hvor du kan tillade den.
+- Android 13 og nyere kræver, at du tillader beskeder. Appen spørger, når du slår påmindelsen til, og ellers er der en knap på siden *Påmindelse*.
+- Uden tilladelsen *Alarmer og påmindelser* (Android 12 og nyere) kan Android udskyde beskeden op til en time. Siden *Påmindelse* har en knap, der åbner siden, hvor du kan tillade den.
 - Påmindelsen planlægges igen efter genstart af telefonen, og når klokkeslættet eller tidszonen ændres.
 
 ## Google Kalender
 
-Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Google Calendars web-API. Tryk **Giv adgang til kalenderen** i *Indstillinger*, og vælg en kalender under din Google-konto. Androids synkronisering af Google-kontoen lægger så noten på [calendar.google.com](https://calendar.google.com/calendar/u/0/r). Der skal ikke bruges et Google Cloud-projekt, en OAuth-klient eller en API-nøgle.
+Appen skriver gennem Androids egen kalenderudbyder (`CalendarContract`), ikke Google Calendars web-API. Tryk **Giv adgang til kalenderen** under *☰ → Google Kalender*, og vælg en kalender under din Google-konto. Androids synkronisering af Google-kontoen lægger så noten på [calendar.google.com](https://calendar.google.com/calendar/u/0/r). Der skal ikke bruges et Google Cloud-projekt, en OAuth-klient eller en API-nøgle.
 
-Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed uden påmindelser, der starter på tidspunktet for skiftet, med næste skift i beskrivelsen. Under kalenderlisten i *Indstillinger* vælger du, om noten varer 1, 15 eller 60 minutter (standard 1 minut). **Fortryd** sletter også noten igen.
+Krav: Google-kontoen skal være tilføjet på telefonen med kalendersynkronisering slået til. Hver note er en begivenhed uden påmindelser, der starter på tidspunktet for skiftet, med næste skift i beskrivelsen. Under kalenderlisten vælger du, om noten varer 1, 15 eller 60 minutter (standard 1 minut). **Fortryd** sletter også noten igen.
 
-Før noten skrives, tjekker appen, at den valgte kalender stadig findes på telefonen, at appen må skrive i den, og at den synkroniseres. Bagefter slår den noten op igen og beder Google-kontoen synkronisere med det samme. Beskeden efter **Skift** siger enten »Noteret i kalenderen »navn««, eller hvorfor noten ikke blev skrevet. Den sidste besked bliver stående, til du lukker den. Har du valgt en kalender, der siden er forsvundet fra telefonen, står det med rødt i *Indstillinger*.
+Før noten skrives, tjekker appen, at den valgte kalender stadig findes på telefonen, at appen må skrive i den, og at den synkroniseres. Bagefter slår den noten op igen og beder Google-kontoen synkronisere med det samme. Beskeden efter **Skift** siger enten »Noteret i kalenderen »navn««, eller hvorfor noten ikke blev skrevet. Den sidste besked bliver stående, til du lukker den. Har du valgt en kalender, der siden er forsvundet fra telefonen, står det med rødt på siden *Google Kalender*.
 
 Google Kalender-appen har en indstilling under *Indstillinger → Generelt*, der bestemmer, om andre apps må se dine Google-kalendere gennem Android (»Share Google Calendar data with other apps« på engelsk). Er den slået fra, kan andre apps, også denne, ikke få adgang til dine Google Kalender-data. Se [Googles vejledning](https://support.google.com/calendar/answer/16089827).
 

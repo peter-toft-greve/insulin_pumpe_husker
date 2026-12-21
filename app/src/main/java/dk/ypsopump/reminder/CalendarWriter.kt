@@ -191,11 +191,11 @@ object CalendarWriter {
     fun insertChangeNote(context: Context, calendarId: Long, part: PartState, minutes: Int): NoteResult {
         val start = part.lastChanged ?: return NoteResult.Failed("delen har ingen skiftedato.")
         if (!hasPermission(context)) {
-            return NoteResult.Failed("appen har ikke adgang til kalenderen. Giv adgang i Indstillinger.")
+            return NoteResult.Failed("appen har ikke adgang til kalenderen. Giv adgang under ☰ → Google Kalender.")
         }
         val calendar = findCalendar(context, calendarId)
             ?: return NoteResult.Failed(
-                "den valgte kalender findes ikke længere på telefonen. Vælg en kalender igen i Indstillinger."
+                "den valgte kalender findes ikke længere på telefonen. Vælg en kalender igen under ☰ → Google Kalender."
             )
         if (!calendar.canWrite) {
             return NoteResult.Failed("appen må ikke skrive i »${calendar.displayName}« (kun læseadgang).")
