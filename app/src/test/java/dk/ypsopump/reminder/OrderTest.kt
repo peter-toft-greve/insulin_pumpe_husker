@@ -29,11 +29,11 @@ class OrderTest {
     )
 
     @Test
-    fun orderingIsTheSixthPartEveryThirtyDays() {
+    fun orderingIsTheSixthPartEveryNinetyDays() {
         assertEquals(6, PartType.entries.size)
         assertEquals(PartType.ORDER, PartType.entries.last())
         assertEquals("Bestil nye dele", PartType.ORDER.displayName)
-        assertEquals(30, PartType.ORDER.defaultIntervalDays)
+        assertEquals(90, PartType.ORDER.defaultIntervalDays)
         assertEquals("Bestil", PartType.ORDER.actionLabel)
         assertEquals("Skift", PartType.SENSOR.actionLabel)
     }
@@ -152,8 +152,12 @@ class OrderTest {
         assertEquals(OrderForm.FIELDS.toSet(), values.keys)
         assertTrue(OrderInfo().isEmpty)
         assertFalse(anna.isEmpty)
-        assertEquals("Formularen udfyldes for Anna Hansen.", orderInfoSummary(anna))
-        assertEquals("Ingen oplysninger endnu. Formularen åbnes tom.", orderInfoSummary(OrderInfo()))
+        assertEquals("Formularen udfyldes for Anna Hansen. 3 varer valgt.", orderInfoSummary(anna))
+        assertEquals("Ingen personoplysninger endnu. 3 varer valgt.", orderInfoSummary(OrderInfo()))
+        assertEquals(
+            "Formularen udfyldes med dine oplysninger. Ingen varer valgt.",
+            orderInfoSummary(OrderInfo(email = "anna@example.com", items = emptyList()))
+        )
     }
 
     @Test
@@ -225,5 +229,98 @@ class OrderTest {
         // Felter, siden ikke har, beholder den gemte værdi.
         assertEquals("Hansen", captured.info.lastName)
         assertEquals("Aarhus C", captured.info.city)
+    }
+
+    @Test
+    fun orderStartsWithTheUsualThreeItems() {
+        assertEquals(DEFAULT_ORDER_ITEMS, OrderInfo().items)
+        assertEquals(
+            listOf("orbit_soft_6_45" to 3, "bedarf_reservoirs" to 2, "batterier_reservoirs" to 2),
+            DEFAULT_ORDER_ITEMS.map { it.field to it.quantity }
+        )
+        assertEquals("MYOYP1861 myOrbit Soft 6mm/45cm (10-pack)", DEFAULT_ORDER_ITEMS[0].label)
+        // Personoplysningerne mangler stadig, selv om der er varer.
+        assertTrue(OrderInfo().isEmpty)
+    }
+
+    @Test
+    fun quantityStaysBetweenOneAndNine() {
+        assertEquals(4, stepOrderQuantity(3, 1))
+        assertEquals(1, stepOrderQuantity(1, -1))
+        assertEquals(MAX_ORDER_QUANTITY, stepOrderQuantity(MAX_ORDER_QUANTITY, 1))
+        assertEquals("Ingen varer valgt.", orderItemsSummary(emptyList()))
+        assertEquals("1 vare valgt.", orderItemsSummary(DEFAULT_ORDER_ITEMS.take(1)))
+        assertEquals("3 varer valgt.", orderItemsSummary(DEFAULT_ORDER_ITEMS))
+    }
+
+    @Test
+    fun itemsAreStoredAsOneLineEach() {
+        val text = encodeOrderItems(DEFAULT_ORDER_ITEMS)
+        assertEquals(
+            "3\torbit_soft_6_45\tMYOYP1861 myOrbit Soft 6mm/45cm (10-pack)\n" +
+                "2\tbedarf_reservoirs\tArt. 700001181 myPump+ Reservoir (pakker á 10 stk.)\n" +
+                "2\tbatterier_reservoirs\tArt. 1140030 / Batteri LR03 AAA / 4 stk. pr. pakke",
+            text
+        )
+        assertEquals(DEFAULT_ORDER_ITEMS, decodeOrderItems(text))
+        assertEquals(emptyList<OrderItem>(), decodeOrderItems(""))
+        // Feltnavne med mellemrum, som formularens tilbehør har, overlever.
+        val inserter = OrderItem("Art. 700000549 / myOrbit Inserter / 1 stk. pr. pakke / 331,25 dkk", "Inserter", 1)
+        assertEquals(listOf(inserter), decodeOrderItems(encodeOrderItems(listOf(inserter))))
+        // Tabulator og linjeskift i teksten bliver til mellemrum.
+        assertEquals(
+            listOf(OrderItem("a", "Linje 1 Linje 2", 2)),
+            decodeOrderItems(encodeOrderItems(listOf(OrderItem("a", "Linje 1\tLinje 2", 2))))
+        )
+    }
+
+    @Test
+    fun brokenItemLinesAreSkippedOrRepaired() {
+        val items = decodeOrderItems("x\tuden_antal\n0\tnul\tNul\n12\tmange\n5\n3\t \tIngen felt\n2\tnul\tIgen\r\n")
+        assertEquals(
+            listOf(OrderItem("uden_antal", "uden_antal", 1), OrderItem("nul", "Nul", 1), OrderItem("mange", "mange", MAX_ORDER_QUANTITY)),
+            items
+        )
+    }
+
+    @Test
+    fun fillScriptTicksTheItems() {
+        val script = orderFillScript(anna)
+        assertTrue(script.contains("{ field: \"orbit_soft_6_45\", quantity: 3 }"))
+        assertTrue(script.contains("{ field: \"batterier_reservoirs\", quantity: 2 }"))
+        assertFalse(script.contains("submit"))
+        assertFalse(orderFillScript(anna.copy(items = emptyList())).contains("orbit_soft"))
+        val read = orderReadScript()
+        assertTrue(read.contains("\"#varer\""))
+        assertTrue(read.contains("\"caregiver\", \"new_address\""))
+    }
+
+    @Test
+    fun rememberTakesTheTickedItems() {
+        val form = mapOf(
+            "vorname" to "Anna",
+            OrderForm.ITEMS to "1\torbit_soft_9_60\tMYOYP2491 myOrbit Soft 9mm/60cm (10-pack)\n2\tbatterier_reservoirs\tBatteri"
+        )
+        val captured = orderInfoFromForm(form, anna, today)
+        assertEquals(
+            listOf(
+                OrderItem("orbit_soft_9_60", "MYOYP2491 myOrbit Soft 9mm/60cm (10-pack)", 1),
+                OrderItem("batterier_reservoirs", "Batteri", 2)
+            ),
+            captured.info.items
+        )
+        // Uden flueben på siden beholdes de gemte varer.
+        assertEquals(anna.items, orderInfoFromForm(mapOf(OrderForm.ITEMS to ""), anna, today).info.items)
+        assertEquals(anna.items, orderInfoFromForm(mapOf("vorname" to "Anna"), anna, today).info.items)
+    }
+
+    @Test
+    fun backSavesTheChangedItems() {
+        val draft = anna.copy(items = listOf(DEFAULT_ORDER_ITEMS[0].copy(quantity = 2)))
+        val result = orderInfoOnBack(draft, anna, today)
+        assertEquals(draft.items, result.info.items)
+        assertEquals("Bestillingsinfo er gemt.", orderInfoBackMessage(result, anna))
+        val removedAll = orderInfoOnBack(anna.copy(items = emptyList()), anna, today)
+        assertEquals(emptyList<OrderItem>(), removedAll.info.items)
     }
 }

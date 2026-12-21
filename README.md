@@ -25,7 +25,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
 - Kalendernoter (valgfrit): vælg en kalender under *☰ → Google Kalender*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
 - Android-ikonet øverst til højre på forsiden er grønt, når telefonens Android-version er understøttet af YpsoPump-appen, og rødt, når telefonen har en nyere version. Se [Android-version](#android-version).
-- **Bestil nye dele** (standard hver 30. dag) tæller ned som delene. **Bestil** registrerer bestillingen og åbner bestillingsformularen udfyldt med dine oplysninger. Se [Bestilling](#bestilling).
+- **Bestil nye dele** (standard hver 90. dag) tæller ned som delene. **Bestil** registrerer bestillingen og åbner bestillingsformularen udfyldt med dine oplysninger og varer. Se [Bestilling](#bestilling).
 - Alt gemmes på telefonen (DataStore).
 
 ## Standardintervaller
@@ -37,6 +37,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 | Pumpebatteri | 30 dage |
 | Batterilåg | 90 dage |
 | Sensor | 15 dage |
+| Bestil nye dele | 90 dage |
 
 Intervallerne er standardværdier, som du selv kan ændre. De er ikke medicinsk rådgivning. Følg vejledningen til din pumpe og dine forbrugsdele og rådene fra dit behandlerteam.
 
@@ -96,13 +97,14 @@ Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/d
 
 ## Bestilling
 
-Det sjette kort, **Bestil nye dele**, har standardinterval 30 dage og virker som de andre: nedtælling, farver, påmindelse, **dag −1**, **Fortryd** og intervallet under *☰ → Dele*. Kalendernoten hedder `ypso: nye dele bestilt 02-12-2026 18:30`.
+Det sjette kort, **Bestil nye dele**, har standardinterval 90 dage og virker som de andre: nedtælling, farver, påmindelse, **dag −1**, **Fortryd** og intervallet under *☰ → Dele*. Kalendernoten hedder `ypso: nye dele bestilt 02-12-2026 18:30`.
 
 Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalendernoten åbner den [bestillingsformularen hos mylife Diabetescare](https://www.mylife-diabetescare.com/da-DK/vores-produkter/infusionssystemer/ypsopump-insulinpumpe/ypsopump-bestillingsblanket-opfolgningskrav) i appen og udfylder den med oplysningerne fra *Bestillingsinfo*. Er **dag −1** valgt, åbnes formularen ikke, fordi der så allerede er bestilt.
 
 - Appen udfylder Vælg Region, Fornavn, Efternavn, E-mail, Tlfnr., fødselsdato for personen, der bruger YpsoPump, Adresselinje 1 og 2, Postnummer, By og Hospital og ambulatorium, og sætter altid flueben i »Jeg er forælder/værge«. Tomme felter lades urørt.
-- Appen sender aldrig formularen. Du vælger selv dele og trykker **Bekræft bestilling** på siden.
-- **Udfyld** i topbjælken udfylder formularen igen, fx hvis siden har tømt den. **Husk** gemmer det, der står i formularen, i *Bestillingsinfo*, så du kan udfylde formularen én gang på siden og få den udfyldt automatisk næste gang. Et postnummer, der ikke har 4 cifre, eller en ugyldig fødselsdato gemmes ikke. **✕** eller tilbage-knappen lukker siden.
+- Appen sætter flueben ved varerne fra *Bestillingsinfo* og vælger antal pakker. Andre varer i formularen røres ikke.
+- Appen sender aldrig formularen. Du tjekker den og trykker selv **Bekræft bestilling** på siden.
+- **Udfyld** i topbjælken udfylder formularen igen, fx hvis siden har tømt den. **Husk** gemmer det, der står i formularen, i *Bestillingsinfo*, også de varer, der er sat flueben ved, og antal pakker. Så kan du udfylde formularen én gang på siden og få den udfyldt automatisk næste gang. Er der ikke sat flueben ved nogen varer, beholdes de gemte. Et postnummer, der ikke har 4 cifre, eller en ugyldig fødselsdato gemmes ikke. **✕** eller tilbage-knappen lukker siden.
 - Formularen vises i appen (et WebView) og ikke i Chrome, fordi appen kun kan udfylde felterne på den måde. Oplysningerne sættes kun ind på selve bestillingssiden og sendes aldrig med i adressen.
 
 ### Bestillingsinfo
@@ -114,12 +116,23 @@ Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalender
 - **Fornavn**, **Efternavn**, **E-mail** og **Tlfnr.**
 - **Fødselsdato** for personen, der bruger YpsoPump, som dd-mm-åååå. Skriv kun tallene; bindestregerne kommer selv.
 - **Adresselinje 1**, **Adresselinje 2** (kan være tom), **Postnummer** (4 cifre), **By** og **Hospital og ambulatorium**.
+- **Varer** med antal pakker, som du retter med **−** og **+**. **Fjern** fjerner en vare, og **Brug standardvarerne** henter listen herunder igen. Kan formularen ikke give så mange pakker, vælges det højeste antal, den tillader.
+
+Standardvarerne er:
+
+| Vare | Antal pakker |
+|---|---:|
+| MYOYP1861 myOrbit Soft 6mm/45cm (10-pack) | 3 |
+| Art. 700001181 myPump+ Reservoir (pakker á 10 stk.) | 2 |
+| Art. 1140030 / Batteri LR03 AAA / 4 stk. pr. pakke | 2 |
 
 Appen finder felterne ud fra formularens egne feltnavne. Ændrer mylife formularen, kan nogle felter holde op med at blive udfyldt, indtil appen er rettet.
 
 ## Android-version
 
 YpsoPump-appen understøtter kun bestemte Android-versioner, og en opdatering af telefonen kan komme før YpsoPump-appen. Under *☰ → Android-version* vælger du med **−** og **+** den højeste Android-version, som YpsoPump-appen understøtter (det første tryk vælger telefonens egen version). Du retter den selv, når YpsoPump-appen understøtter en nyere version. **Ryd valget** fjerner den igen. Valget gemmes med **Gem** eller tilbage.
+
+Knappen **Hvilke operativsystemer er kompatible med CamAPS FX?** under valget åbner [CamAPS FX' svar](https://camdiab.com/dk/faq/20) i browseren, så du kan se, hvilke Android-versioner der er understøttet.
 
 Android-ikonet øverst til højre på forsiden viser resultatet:
 

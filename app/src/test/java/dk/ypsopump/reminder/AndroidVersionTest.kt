@@ -63,4 +63,9 @@ class AndroidVersionTest {
         assertTrue(androidStatusText(16, null).contains("ikke valgt"))
         assertEquals("Android 16, nyere end YpsoPump-appen understøtter", androidStatusDescription(16, 15))
     }
+
+    @Test
+    fun compatibilityAnswerIsCamApsFaq() {
+        assertEquals("https://camdiab.com/dk/faq/20", CAMAPS_COMPATIBILITY_URL)
+    }
 }

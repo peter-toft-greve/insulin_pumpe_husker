@@ -2,6 +2,7 @@ package dk.ypsopump.reminder
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -231,7 +232,7 @@ internal fun ReminderPage(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAsked) {
             notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            context.openSettings(Reminders.notificationSettingsIntent(context))
+            context.openOutsideApp(Reminders.notificationSettingsIntent(context))
         }
     }
     // Tilladelserne kan være ændret i telefonens indstillinger, mens appen var i baggrunden.
@@ -266,7 +267,7 @@ internal fun ReminderPage(
             canAlarmExactly = canAlarmExactly,
             onAllowNotifications = askForNotifications,
             onAllowExactAlarms = {
-                Reminders.exactAlarmSettingsIntent(context)?.let { context.openSettings(it) }
+                Reminders.exactAlarmSettingsIntent(context)?.let { context.openOutsideApp(it) }
             }
         )
     }
@@ -442,6 +443,7 @@ internal fun CalendarPage(
  */
 @Composable
 private fun AndroidVersionSection(phone: Int, maxSupported: Int?, onChange: (Int?) -> Unit) {
+    val context = LocalContext.current
     val support = androidSupport(phone, maxSupported)
     Text(
         "Vælg den højeste Android-version, som YpsoPump-appen understøtter, og ret den selv, når " +
@@ -486,6 +488,20 @@ private fun AndroidVersionSection(phone: Int, maxSupported: Int?, onChange: (Int
     if (maxSupported != null) {
         TextButton(onClick = { onChange(null) }) { Text("Ryd valget") }
     }
+    OutlinedButton(
+        onClick = {
+            context.openOutsideApp(Intent(Intent.ACTION_VIEW, Uri.parse(CAMAPS_COMPATIBILITY_URL)))
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text("Hvilke operativsystemer er kompatible med CamAPS FX?", textAlign = TextAlign.Center)
+    }
+    Text(
+        "Åbner svaret på camdiab.com i browseren, så du kan se, hvilke Android-versioner der er " +
+            "understøttet.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 /**
@@ -559,11 +575,12 @@ private fun ReminderSection(
 }
 
 /** Åbner en side i telefonens indstillinger; gør ingenting, hvis telefonen ikke har den. */
-private fun android.content.Context.openSettings(intent: Intent) {
+/** Åbner [intent] i en anden app, fx telefonens indstillinger eller browseren. */
+private fun android.content.Context.openOutsideApp(intent: Intent) {
     try {
         startActivity(intent)
     } catch (e: android.content.ActivityNotFoundException) {
-        android.util.Log.w("Settings", "Kunne ikke åbne ${intent.action}", e)
+        android.util.Log.w("Settings", "Kunne ikke åbne ${intent.action} ${intent.data}", e)
     }
 }
 
@@ -744,7 +761,7 @@ private fun DaysAgoRow(
 }
 
 @Composable
-private fun StepButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun StepButton(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
     FilledTonalIconButton(
         onClick = onClick,
         enabled = enabled,

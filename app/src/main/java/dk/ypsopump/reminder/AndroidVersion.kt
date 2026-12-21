@@ -9,6 +9,9 @@ package dk.ypsopump.reminder
 /** Laveste Android-version, der kan vælges: den laveste, denne app kører på (minSdk 26 = Android 8). */
 const val MIN_ANDROID_VERSION = 8
 
+/** CamAPS FX' svar på »Hvilke operativsystemer er kompatible med CamAPS FX?«. */
+const val CAMAPS_COMPATIBILITY_URL = "https://camdiab.com/dk/faq/20"
+
 /** Højeste Android-version, der kan vælges i Indstillinger. */
 const val MAX_ANDROID_VERSION_CHOICE = 30
 

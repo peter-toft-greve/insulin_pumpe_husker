@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONException
@@ -87,8 +90,8 @@ fun OrderInfoScreen(
     ) {
         Text(
             "Når du trykker »Bestil« på forsiden, åbnes bestillingsformularen i appen, og felterne " +
-                "udfyldes med oplysningerne her. »Jeg er forælder/værge« sættes altid. Dele og " +
-                "»Bekræft bestilling« vælger du selv på siden.",
+                "udfyldes med oplysningerne her, også varerne nederst. »Jeg er forælder/værge« sættes " +
+                "altid. »Bekræft bestilling« trykker du selv på.",
             style = MaterialTheme.typography.bodySmall
         )
         Text(
@@ -185,6 +188,69 @@ fun OrderInfoScreen(
             { draft = draft.copy(hospital = it) },
             capitalization = KeyboardCapitalization.Sentences
         )
+
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text("Varer", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Appen sætter flueben ved varerne og vælger antal pakker i formularen. Andre varer i " +
+                "formularen røres ikke. Vil du altid bestille andre varer, så vælg dem på " +
+                "bestillingssiden, og tryk »Husk«. Kan formularen ikke give så mange pakker, vælges " +
+                "det højeste antal, den tillader.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        if (draft.items.isEmpty()) {
+            Text(
+                "Ingen varer. Du vælger selv varerne på bestillingssiden.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        draft.items.forEachIndexed { index, item ->
+            OrderItemCard(
+                item = item,
+                onQuantity = { quantity ->
+                    draft = draft.copy(
+                        items = draft.items.mapIndexed { i, old -> if (i == index) old.copy(quantity = quantity) else old }
+                    )
+                },
+                onRemove = { draft = draft.copy(items = draft.items.filterIndexed { i, _ -> i != index }) }
+            )
+        }
+        if (draft.items != DEFAULT_ORDER_ITEMS) {
+            TextButton(onClick = { draft = draft.copy(items = DEFAULT_ORDER_ITEMS) }) {
+                Text("Brug standardvarerne")
+            }
+        }
+    }
+}
+
+/** En vare i Bestillingsinfo med antal pakker (−/+) og »Fjern«. */
+@Composable
+private fun OrderItemCard(item: OrderItem, onQuantity: (Int) -> Unit, onRemove: () -> Unit) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp)) {
+            Text(item.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Antal pakker", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                StepButton(
+                    "−",
+                    "Én pakke færre af ${item.label}",
+                    enabled = item.quantity > 1
+                ) { onQuantity(stepOrderQuantity(item.quantity, -1)) }
+                Text(
+                    item.quantity.toString(),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(36.dp)
+                )
+                StepButton(
+                    "+",
+                    "Én pakke mere af ${item.label}",
+                    enabled = item.quantity < MAX_ORDER_QUANTITY
+                ) { onQuantity(stepOrderQuantity(item.quantity, 1)) }
+                TextButton(onClick = onRemove) { Text("Fjern") }
+            }
+        }
     }
 }
 

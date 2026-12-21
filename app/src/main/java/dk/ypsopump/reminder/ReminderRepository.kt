@@ -43,6 +43,8 @@ class ReminderRepository(private val context: Context) {
     private val orderPostalCodeKey = stringPreferencesKey("order_postal_code")
     private val orderCityKey = stringPreferencesKey("order_city")
     private val orderHospitalKey = stringPreferencesKey("order_hospital")
+    // Varerne som encodeOrderItems. Mangler nøglen, bruges standardvarerne; tom = ingen varer.
+    private val orderItemsKey = stringPreferencesKey("order_items")
 
     val state: Flow<AppState> = context.dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
@@ -77,7 +79,8 @@ class ReminderRepository(private val context: Context) {
                     address2 = prefs[orderAddress2Key].orEmpty(),
                     postalCode = prefs[orderPostalCodeKey].orEmpty(),
                     city = prefs[orderCityKey].orEmpty(),
-                    hospital = prefs[orderHospitalKey].orEmpty()
+                    hospital = prefs[orderHospitalKey].orEmpty(),
+                    items = prefs[orderItemsKey]?.let(::decodeOrderItems) ?: DEFAULT_ORDER_ITEMS
                 )
             )
         }
@@ -154,6 +157,7 @@ class ReminderRepository(private val context: Context) {
             prefs[orderPostalCodeKey] = order.postalCode
             prefs[orderCityKey] = order.city
             prefs[orderHospitalKey] = order.hospital
+            prefs[orderItemsKey] = encodeOrderItems(order.items)
         }
     }
 }

@@ -20,7 +20,7 @@ enum class PartType(val id: String, val displayName: String, val defaultInterval
     PUMP_BATTERY("battery", "Pumpebatteri", 30),
     BATTERY_CAP("cap", "Batterilåg", 90),
     SENSOR("sensor", "Sensor", 15),
-    ORDER("order", "Bestil nye dele", 30);
+    ORDER("order", "Bestil nye dele", 90);
 
     val isOrder: Boolean get() = this == ORDER
 
