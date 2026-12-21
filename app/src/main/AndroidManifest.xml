@@ -7,6 +7,8 @@
     <!-- Bruges til at skrive noter som "ypso: ampul skiftet ..." i en kalender, som brugeren vælger. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <!-- »Bestil« åbner bestillingsformularen hos mylife Diabetescare i appen og udfylder den. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:allowBackup="true"
         android:label="YpsoPump Reminder"

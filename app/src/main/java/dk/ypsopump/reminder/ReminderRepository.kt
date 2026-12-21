@@ -29,6 +29,20 @@ class ReminderRepository(private val context: Context) {
     private val reminderMinuteKey = intPreferencesKey("reminder_minute")
     private val noteMinutesKey = intPreferencesKey("calendar_note_minutes")
 
+    // Bestillingsinfo: oplysningerne, der udfyldes i bestillingsformularen.
+    private val orderUrlKey = stringPreferencesKey("order_url")
+    private val orderRegionKey = stringPreferencesKey("order_region")
+    private val orderFirstNameKey = stringPreferencesKey("order_first_name")
+    private val orderLastNameKey = stringPreferencesKey("order_last_name")
+    private val orderEmailKey = stringPreferencesKey("order_email")
+    private val orderPhoneKey = stringPreferencesKey("order_phone")
+    private val orderBirthDateKey = stringPreferencesKey("order_birth_date")
+    private val orderAddress1Key = stringPreferencesKey("order_address_1")
+    private val orderAddress2Key = stringPreferencesKey("order_address_2")
+    private val orderPostalCodeKey = stringPreferencesKey("order_postal_code")
+    private val orderCityKey = stringPreferencesKey("order_city")
+    private val orderHospitalKey = stringPreferencesKey("order_hospital")
+
     val state: Flow<AppState> = context.dataStore.data
         .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
         .map { prefs ->
@@ -47,7 +61,21 @@ class ReminderRepository(private val context: Context) {
                     enabled = prefs[reminderEnabledKey] ?: false,
                     minuteOfDay = prefs[reminderMinuteKey] ?: DEFAULT_REMINDER_MINUTE
                 ),
-                noteMinutes = noteMinutesOrDefault(prefs[noteMinutesKey])
+                noteMinutes = noteMinutesOrDefault(prefs[noteMinutesKey]),
+                order = OrderInfo(
+                    url = prefs[orderUrlKey]?.takeIf(::isValidOrderUrl) ?: DEFAULT_ORDER_URL,
+                    region = Region.fromFormValue(prefs[orderRegionKey]),
+                    firstName = prefs[orderFirstNameKey].orEmpty(),
+                    lastName = prefs[orderLastNameKey].orEmpty(),
+                    email = prefs[orderEmailKey].orEmpty(),
+                    phone = prefs[orderPhoneKey].orEmpty(),
+                    birthDate = prefs[orderBirthDateKey].orEmpty(),
+                    address1 = prefs[orderAddress1Key].orEmpty(),
+                    address2 = prefs[orderAddress2Key].orEmpty(),
+                    postalCode = prefs[orderPostalCodeKey].orEmpty(),
+                    city = prefs[orderCityKey].orEmpty(),
+                    hospital = prefs[orderHospitalKey].orEmpty()
+                )
             )
         }
 
@@ -93,6 +121,25 @@ class ReminderRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[reminderEnabledKey] = reminder.enabled
             prefs[reminderMinuteKey] = reminder.minuteOfDay
+        }
+    }
+
+    /** Bestillingsinfo gemmes, når der trykkes »Gem« i Bestillingsinfo eller »Husk« på bestillingssiden. */
+    suspend fun setOrderInfo(info: OrderInfo) {
+        val order = info.trimmed()
+        context.dataStore.edit { prefs ->
+            prefs[orderUrlKey] = order.url
+            prefs[orderRegionKey] = order.region?.formValue.orEmpty()
+            prefs[orderFirstNameKey] = order.firstName
+            prefs[orderLastNameKey] = order.lastName
+            prefs[orderEmailKey] = order.email
+            prefs[orderPhoneKey] = order.phone
+            prefs[orderBirthDateKey] = order.birthDate
+            prefs[orderAddress1Key] = order.address1
+            prefs[orderAddress2Key] = order.address2
+            prefs[orderPostalCodeKey] = order.postalCode
+            prefs[orderCityKey] = order.city
+            prefs[orderHospitalKey] = order.hospital
         }
     }
 }

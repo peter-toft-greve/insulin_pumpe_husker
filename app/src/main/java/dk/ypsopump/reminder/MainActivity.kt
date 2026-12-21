@@ -71,12 +71,18 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Skærmene i appen. Bestillingsinfo er en undermenu i Indstillinger. */
+private enum class Screen { PARTS, SETTINGS, ORDER_INFO, ORDER_PAGE }
+
 @Composable
 fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
-    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var screen by rememberSaveable { mutableStateOf(Screen.PARTS) }
+    // Bestillingsinfo kan åbnes fra Indstillinger og fra bestillingssiden; "tilbage" går dertil.
+    var orderInfoFrom by rememberSaveable { mutableStateOf(Screen.SETTINGS) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val orderPage = remember { OrderPageController() }
 
     // "dag −1" i topbjælken: hvor mange dage tilbage det næste "Skift" registreres.
     var daysAgo by rememberSaveable { mutableIntStateOf(0) }
@@ -88,14 +94,57 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
         }
     }
 
-    BackHandler(enabled = showSettings) { showSettings = false }
+    BackHandler(enabled = screen != Screen.PARTS) {
+        screen = when (screen) {
+            Screen.ORDER_INFO -> orderInfoFrom
+            // På bestillingssiden går tilbage først en side tilbage i formularen.
+            Screen.ORDER_PAGE -> if (orderPage.goBack()) Screen.ORDER_PAGE else Screen.PARTS
+            else -> Screen.PARTS
+        }
+    }
+
+    // »Husk« på bestillingssiden: gem formularens felter i Bestillingsinfo.
+    val rememberOrderInfo: () -> Unit = {
+        val saved = state?.order ?: OrderInfo()
+        orderPage.read { values ->
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                if (values == null) {
+                    snackbarHostState.showSnackbar("Fandt ikke bestillingsformularen på siden, så intet er gemt.")
+                } else {
+                    val captured = orderInfoFromForm(values, saved)
+                    viewModel.saveOrderInfo(captured.info)
+                    val skipped = if (captured.rejected.isEmpty()) {
+                        ""
+                    } else {
+                        " Ikke gemt: ${danishList(captured.rejected)}."
+                    }
+                    snackbarHostState.showSnackbar(
+                        message = "Oplysningerne fra formularen er gemt i Bestillingsinfo og udfyldes næste gang.$skipped",
+                        withDismissAction = captured.rejected.isNotEmpty(),
+                        duration = if (captured.rejected.isEmpty()) SnackbarDuration.Short else SnackbarDuration.Long
+                    )
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
-            if (showSettings) {
-                TopBar(title = { TopBarTitle("Indstillinger") })
-            } else {
-                TopBar(
+            when (screen) {
+                Screen.SETTINGS -> TopBar(title = { TopBarTitle("Indstillinger") })
+                Screen.ORDER_INFO -> TopBar(title = { TopBarTitle("Bestillingsinfo") })
+                Screen.ORDER_PAGE -> TopBar(
+                    title = { TopBarTitle(PartType.ORDER.displayName) },
+                    actions = {
+                        TextButton(onClick = { state?.order?.let(orderPage::fill) }) { Text("Udfyld") }
+                        TextButton(onClick = rememberOrderInfo) { Text("Husk") }
+                        IconButton(onClick = { screen = Screen.PARTS }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Luk bestillingssiden")
+                        }
+                    }
+                )
+                Screen.PARTS -> TopBar(
                     title = {
                         if (daysAgo == 0) TopBarTitle("YpsoPump Reminder") else BackdateTitle(daysAgo)
                     },
@@ -112,7 +161,7 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                         ) {
                             Text("dag −1")
                         }
-                        IconButton(onClick = { showSettings = true }) {
+                        IconButton(onClick = { screen = Screen.SETTINGS }) {
                             Icon(Icons.Filled.Settings, contentDescription = "Indstillinger")
                         }
                     }
@@ -131,13 +180,30 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
         val current = state
         when {
             current == null -> Box(Modifier.fillMaxSize().padding(padding))
-            showSettings -> SettingsScreen(
+            // Bestillingsinfo vises inde i Indstillinger, så kladderne til delene ikke glemmes.
+            screen == Screen.SETTINGS || screen == Screen.ORDER_INFO -> SettingsScreen(
                 state = current,
                 onSave = { intervals, lastChanged -> viewModel.saveSettings(intervals, lastChanged) },
                 onCalendar = viewModel::saveCalendar,
                 onNoteMinutes = viewModel::saveNoteMinutes,
                 onReminder = viewModel::saveReminder,
-                onBack = { showSettings = false },
+                showOrderInfo = screen == Screen.ORDER_INFO,
+                onOpenOrderInfo = {
+                    orderInfoFrom = Screen.SETTINGS
+                    screen = Screen.ORDER_INFO
+                },
+                onSaveOrderInfo = viewModel::saveOrderInfo,
+                onCloseOrderInfo = { screen = orderInfoFrom },
+                onBack = { screen = Screen.PARTS },
+                modifier = Modifier.padding(padding)
+            )
+            screen == Screen.ORDER_PAGE -> OrderWebPage(
+                info = current.order,
+                controller = orderPage,
+                onOpenOrderInfo = {
+                    orderInfoFrom = Screen.ORDER_PAGE
+                    screen = Screen.ORDER_INFO
+                },
                 modifier = Modifier.padding(padding)
             )
             else -> PartList(
@@ -146,6 +212,9 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                 onChanged = { part ->
                     val back = daysAgo
                     daysAgo = 0
+                    // »Bestil« åbner også bestillingsformularen, men ikke når bestillingen
+                    // registreres bagud med »dag −1«: så er der allerede bestilt.
+                    if (part.type.isOrder && back == 0) screen = Screen.ORDER_PAGE
                     scope.launch {
                         val result = viewModel.markChanged(part, current.calendar, back)
                         snackbarHostState.currentSnackbarData?.dismiss()
@@ -169,7 +238,7 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                         }
                     }
                 },
-                onOpenSettings = { showSettings = true },
+                onOpenSettings = { screen = Screen.SETTINGS },
                 modifier = Modifier.padding(padding)
             )
         }
@@ -187,7 +256,7 @@ private fun changeMessage(result: ChangeResult): String {
         nextChange.isBefore(now) -> " – allerede overskredet"
         else -> " (om ${formatTimeBetween(now, nextChange)})"
     }
-    val base = "${part.type.displayName} skiftet$changed. Næste skift$next$leftText."
+    val base = "${part.type.doneText}$changed. ${part.type.nextLabel}$next$leftText."
     return when {
         result.calendarEventId != null && result.calendarHidden ->
             "$base\nNoteret i kalenderen »${result.calendarName}«, men den er skjult i Google " +
@@ -263,7 +332,7 @@ private fun BackdateTitle(daysAgo: Int) {
 }
 
 /**
- * De fem dele, mest presserende øverst. Kortene deler den ledige højde, så alt kan ses uden at
+ * De fem dele og bestillingen af nye dele, mest presserende øverst. Kortene deler den ledige højde, så alt kan ses uden at
  * scrolle; kun på meget lave skærme (fx liggende) kan listen scrolles. Mangler en del en
  * skiftedato, står der øverst en opfordring til at angive den i Indstillinger.
  */
@@ -375,7 +444,8 @@ private fun PartCards(
 
 /**
  * Én del. "Skift" registrerer skiftet nu, eller [daysAgo] dage tilbage, når der er trykket på
- * "dag −1" i topbjælken (til når man har glemt at registrere det).
+ * "dag −1" i topbjælken (til når man har glemt at registrere det). For bestillingen hedder
+ * knappen "Bestil".
  */
 @Composable
 private fun PartCard(
@@ -459,7 +529,8 @@ private fun PartCard(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     modifier = Modifier.height(40.dp)
                 ) {
-                    Text(if (daysAgo == 0) "Skift" else "Skift −$daysAgo d")
+                    val label = part.type.actionLabel
+                    Text(if (daysAgo == 0) label else "$label −$daysAgo d")
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -480,6 +551,10 @@ private fun SettingsScreen(
     onCalendar: (SelectedCalendar?) -> Unit,
     onNoteMinutes: (Int) -> Unit,
     onReminder: (ReminderSettings) -> Unit,
+    showOrderInfo: Boolean,
+    onOpenOrderInfo: () -> Unit,
+    onSaveOrderInfo: (OrderInfo) -> Unit,
+    onCloseOrderInfo: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -562,6 +637,11 @@ private fun SettingsScreen(
         }
     }
 
+    if (showOrderInfo) {
+        OrderInfoScreen(info = state.order, onSave = onSaveOrderInfo, onBack = onCloseOrderInfo, modifier = modifier)
+        return
+    }
+
     val intervals = PartType.entries.associateWith { intervalTexts[it]?.toIntOrNull() ?: 0 }
     // Et tomt felt »Skiftet for« er i orden (delen mangler så stadig sin dato), men ikke et for stort tal.
     val allValid = intervals.values.all { it > 0 } &&
@@ -609,6 +689,24 @@ private fun SettingsScreen(
                 }
             )
         }
+
+        HorizontalDivider()
+
+        Text("Bestilling", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "»Bestil« på forsiden registrerer bestillingen ligesom et skift og åbner " +
+                "bestillingsformularen, udfyldt med oplysningerne fra Bestillingsinfo. Du vælger selv " +
+                "dele og trykker »Bekræft bestilling« på siden.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        OutlinedButton(onClick = onOpenOrderInfo, modifier = Modifier.fillMaxWidth()) {
+            Text("Bestillingsinfo")
+        }
+        Text(
+            orderInfoSummary(state.order),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         HorizontalDivider()
 
@@ -732,8 +830,9 @@ private fun SettingsScreen(
         HorizontalDivider()
 
         Text(
-            "Påmindelse, kalender og notens varighed gemmes, så snart du vælger dem. »Gem« og " +
-                "»Annuller« gælder kun ændringer af delene øverst.",
+            "Påmindelse, kalender og notens varighed gemmes, så snart du vælger dem, og " +
+                "Bestillingsinfo har sin egen »Gem«. »Gem« og »Annuller« her gælder kun ændringer " +
+                "af delene øverst.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

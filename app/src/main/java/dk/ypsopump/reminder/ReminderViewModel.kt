@@ -67,6 +67,7 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Kalender, notens varighed og påmindelse gemmes, så snart de vælges, og huskes derefter.
+    // Bestillingsinfo gemmes med sin egen »Gem« (eller »Husk« på bestillingssiden).
 
     fun saveCalendar(calendar: SelectedCalendar?) {
         viewModelScope.launch(Dispatchers.IO) { repository.setCalendar(calendar) }
@@ -74,6 +75,10 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
 
     fun saveNoteMinutes(minutes: Int) {
         viewModelScope.launch(Dispatchers.IO) { repository.setNoteMinutes(minutes) }
+    }
+
+    fun saveOrderInfo(info: OrderInfo) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setOrderInfo(info) }
     }
 
     fun saveReminder(reminder: ReminderSettings) {

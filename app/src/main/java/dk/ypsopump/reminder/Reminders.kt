@@ -96,11 +96,7 @@ object Reminders {
             return
         }
         ensureChannel(manager)
-        val title = if (parts.size == 1) {
-            "Husk at skifte ${parts.single().type.noun}"
-        } else {
-            "Husk at skifte ${parts.size} dele"
-        }
+        val title = reminderTitle(parts)
         val text = if (parts.size == 1) {
             reminderWhen(parts.single(), now).replaceFirstChar { it.uppercase(DANISH) }
         } else {

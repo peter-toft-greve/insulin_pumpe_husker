@@ -9,16 +9,32 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.abs
 
-/** De fem forbrugsdele, der skal skiftes med faste mellemrum. */
+/**
+ * De fem forbrugsdele, der skal skiftes med faste mellemrum, og [ORDER], bestillingen af nye
+ * dele. Bestillingen tæller ned og registreres som de andre, men »Bestil« åbner også
+ * bestillingsformularen.
+ */
 enum class PartType(val id: String, val displayName: String, val defaultIntervalDays: Int) {
     INFUSION_SET("infusion", "Infusionssæt", 3),
     AMPOULE("ampoule", "Ampul", 7),
     PUMP_BATTERY("battery", "Pumpebatteri", 30),
     BATTERY_CAP("cap", "Batterilåg", 90),
-    SENSOR("sensor", "Sensor", 15);
+    SENSOR("sensor", "Sensor", 15),
+    ORDER("order", "Bestil nye dele", 30);
 
-    /** Navnet med små bogstaver til brug i sætninger og kalendernoter, fx "ampul". */
-    val noun: String get() = displayName.lowercase(DANISH)
+    val isOrder: Boolean get() = this == ORDER
+
+    /** Navnet med små bogstaver til brug i sætninger, fx "ampul" eller "bestilling af nye dele". */
+    val noun: String get() = if (isOrder) "bestilling af nye dele" else displayName.lowercase(DANISH)
+
+    /** Knappen på forsiden: "Skift", eller "Bestil" for bestillingen. */
+    val actionLabel: String get() = if (isOrder) "Bestil" else "Skift"
+
+    /** Begyndelsen på beskeden efter et tryk på knappen: "Ampul skiftet", "Nye dele bestilt". */
+    val doneText: String get() = if (isOrder) "Nye dele bestilt" else "$displayName skiftet"
+
+    /** "Næste skift", eller "Næste bestilling" for bestillingen. */
+    val nextLabel: String get() = if (isOrder) "Næste bestilling" else "Næste skift"
 }
 
 enum class Urgency { UNKNOWN, OVERDUE, DUE_SOON, NORMAL, LATER }
@@ -95,7 +111,9 @@ data class AppState(
     val calendar: SelectedCalendar?,
     val reminder: ReminderSettings = ReminderSettings(),
     /** Kalendernotens varighed i minutter, et af [NOTE_MINUTES_CHOICES]. */
-    val noteMinutes: Int = DEFAULT_NOTE_MINUTES
+    val noteMinutes: Int = DEFAULT_NOTE_MINUTES,
+    /** Oplysningerne, der udfyldes i bestillingsformularen. */
+    val order: OrderInfo = OrderInfo()
 )
 
 /** Resultatet af et tryk på "Skift", gemt så skiftet kan fortrydes. */
@@ -215,27 +233,47 @@ fun countdownText(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDef
     return if (next.isBefore(now)) "$left for sent" else "om $left"
 }
 
-fun detailText(part: PartState, now: Instant): String {
-    val next = part.nextChange() ?: return "Tryk »Skift«, når du skifter"
-    return if (part.urgency(now) == Urgency.OVERDUE) {
-        "Skulle skiftes ${formatDay(next)}"
+fun detailText(part: PartState, now: Instant, zone: ZoneId = ZoneId.systemDefault()): String {
+    val type = part.type
+    val next = part.nextChange(zone) ?: return "Tryk »${type.actionLabel}«, når du ${if (type.isOrder) "bestiller" else "skifter"}"
+    return if (next.isBefore(now)) {
+        "${if (type.isOrder) "Skulle bestilles" else "Skulle skiftes"} ${formatDay(next, zone)}"
     } else {
-        "Næste skift ${formatDay(next)}"
+        "${type.nextLabel} ${formatDay(next, zone)}"
     }
 }
 
-/** Titlen på kalendernoten, fx "ypso: ampul skiftet 02-12-2026 18:30". */
+/**
+ * Titlen på kalendernoten, fx "ypso: ampul skiftet 02-12-2026 18:30", eller
+ * "ypso: nye dele bestilt 02-12-2026 18:30" for bestillingen.
+ */
 fun calendarTitle(part: PartState, zone: ZoneId = ZoneId.systemDefault()): String =
-    "ypso: ${part.type.noun} skiftet ${part.lastChanged?.let { formatStamp(it, zone) } ?: ""}".trim()
+    "ypso: ${part.type.doneText.lowercase(DANISH)} ${part.lastChanged?.let { formatStamp(it, zone) } ?: ""}".trim()
 
-fun calendarDescription(part: PartState): String {
-    val next = part.nextChange()
+fun calendarDescription(part: PartState, zone: ZoneId = ZoneId.systemDefault()): String {
+    val next = part.nextChange(zone)
+    val what = if (part.type.isOrder) "nye dele" else part.type.noun
     val nextLine = if (next != null) {
-        "Næste skift af ${part.type.noun}: ${formatFriendlyWithYear(next)} (interval ${part.intervalDays} dage)."
+        "${part.type.nextLabel} af $what: ${formatFriendlyWithYear(next, zone)} (interval ${part.intervalDays} dage)."
     } else {
         ""
     }
     return "$nextLine\nOprettet af YpsoPump Reminder.".trim()
+}
+
+/**
+ * Overskriften på påmindelsen: "Husk at skifte ampul", "Husk at bestille nye dele",
+ * "Husk at skifte 2 dele" eller "Husk at skifte ampul og bestille nye dele".
+ */
+fun reminderTitle(parts: List<PartState>): String {
+    val changes = parts.filterNot { it.type.isOrder }
+    val order = if (parts.any { it.type.isOrder }) "bestille nye dele" else null
+    val change = when (changes.size) {
+        0 -> null
+        1 -> "skifte ${changes.single().type.noun}"
+        else -> "skifte ${changes.size} dele"
+    }
+    return "Husk at " + listOfNotNull(change, order).joinToString(" og ")
 }
 
 private val clockFormat = DateTimeFormatter.ofPattern("HH:mm", DANISH)

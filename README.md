@@ -10,7 +10,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 
 ## Funktioner
 
-- Alle fem dele kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling, datoen for næste skift (fx »Næste skift fredag den 11. dec«) og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«). Dagene tælles i kalenderdage frem til datoen for næste skift, så tallet altid passer med datoen, uanset hvornår på dagen delen blev skiftet: skal den skiftes i morgen aften, står der »om 1 dag«.
+- Alle fem dele og **Bestil nye dele** kan ses på én skærm, med den mest presserende øverst. Hver del har en levende nedtælling, datoen for næste skift (fx »Næste skift fredag den 11. dec«) og en bjælke, der tømmes, efterhånden som skiftet nærmer sig. Nedtællingen viser hele dage, når der er mere end et døgn tilbage (»om 3 dage«), og hele timer derunder (»om 5 timer«). Dagene tælles i kalenderdage frem til datoen for næste skift, så tallet altid passer med datoen, uanset hvornår på dagen delen blev skiftet: skal den skiftes i morgen aften, står der »om 1 dag«.
 - Farver: grå, når der er mere end en uge til, rød ramme og rød tekst inden for 24 timer, og rød baggrund, når skiftet er overskredet.
 - **Skift** starter nedtællingen forfra for den del. En besked under listen bekræfter skiftet, og **Fortryd** kan fortryde det i 10 sekunder. Beskeden har sin egen plads nederst, så den aldrig dækker et korts **Skift**-knap, og et tryk på **Fortryd** bekræftes med »Fortrudt«.
 - **dag −1** i topbjælken, ved siden af tandhjulet, flytter næste skift en dag tilbage pr. tryk, til når du har glemt at registrere det. To tryk og derefter **Skift** på en del betyder »skiftet for to dage siden«. Topbjælken viser »Skifte dato« med den valgte dato, og **✕** går tilbage til i dag. Kalendernoten får det nuværende klokkeslæt på den dato.
@@ -23,6 +23,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 - Påmindelse, kalender og kalendernotens varighed gemmes, så snart du vælger dem, og vises igen, næste gang du åbner *Indstillinger*. Under »Google Kalender« står det gemte valg, fx »Valgt: »ypso«, noter på 15 min.«.
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
 - Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
+- **Bestil nye dele** (standard hver 30. dag) tæller ned som delene. **Bestil** registrerer bestillingen og åbner bestillingsformularen udfyldt med dine oplysninger. Se [Bestilling](#bestilling).
 - Alt gemmes på telefonen (DataStore).
 
 ## Standardintervaller
@@ -90,6 +91,29 @@ Alle bygninger signeres med den samme debug-nøgle, [`app/debug.keystore`](app/d
 1. Historik over skift samt backup og eksport.
 2. Tjek af tilgængelighed.
 3. Hæv targetSdk til 36 (kræves af Google Play) og tilføj en signeret release-bygning.
+
+## Bestilling
+
+Det sjette kort, **Bestil nye dele**, har standardinterval 30 dage og virker som de andre: nedtælling, farver, påmindelse, **dag −1**, **Fortryd** og intervallet i *Indstillinger*. Kalendernoten hedder `ypso: nye dele bestilt 02-12-2026 18:30`.
+
+Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalendernoten åbner den [bestillingsformularen hos mylife Diabetescare](https://www.mylife-diabetescare.com/da-DK/vores-produkter/infusionssystemer/ypsopump-insulinpumpe/ypsopump-bestillingsblanket-opfolgningskrav) i appen og udfylder den med oplysningerne fra *Bestillingsinfo*. Er **dag −1** valgt, åbnes formularen ikke, fordi der så allerede er bestilt.
+
+- Appen udfylder Vælg Region, Fornavn, Efternavn, E-mail, Tlfnr., fødselsdato for personen, der bruger YpsoPump, Adresselinje 1 og 2, Postnummer, By og Hospital og ambulatorium, og sætter altid flueben i »Jeg er forælder/værge«. Tomme felter lades urørt.
+- Appen sender aldrig formularen. Du vælger selv dele og trykker **Bekræft bestilling** på siden.
+- **Udfyld** i topbjælken udfylder formularen igen, fx hvis siden har tømt den. **Husk** gemmer det, der står i formularen, i *Bestillingsinfo*, så du kan udfylde formularen én gang på siden og få den udfyldt automatisk næste gang. Et postnummer, der ikke har 4 cifre, eller en ugyldig fødselsdato gemmes ikke. **✕** eller tilbage-knappen lukker siden.
+- Formularen vises i appen (et WebView) og ikke i Chrome, fordi appen kun kan udfylde felterne på den måde. Oplysningerne sættes kun ind på selve bestillingssiden og sendes aldrig med i adressen.
+
+### Bestillingsinfo
+
+*Indstillinger → Bestilling → Bestillingsinfo* er en undermenu med oplysningerne, der udfyldes. De gemmes kun på telefonen, når du trykker **Gem**.
+
+- **Webadresse**: bestillingsformularen. Standard er mylife-formularen ovenfor. Adressen skal starte med `https://`.
+- **Vælg Region**: Region Hovedstaden, Sjælland, Syd, Midt eller Nord.
+- **Fornavn**, **Efternavn**, **E-mail** og **Tlfnr.**
+- **Fødselsdato** for personen, der bruger YpsoPump, som dd-mm-åååå. Skriv kun tallene; bindestregerne kommer selv.
+- **Adresselinje 1**, **Adresselinje 2** (kan være tom), **Postnummer** (4 cifre), **By** og **Hospital og ambulatorium**.
+
+Appen finder felterne ud fra formularens egne feltnavne. Ændrer mylife formularen, kan nogle felter holde op med at blive udfyldt, indtil appen er rettet.
 
 ## Påmindelse
 
