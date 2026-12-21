@@ -23,6 +23,7 @@ BSD 3-Clause-licens. Se [LICENSE](LICENSE).
 - Påmindelse, kalender og kalendernotens varighed gemmes, så snart du vælger dem, og vises igen, næste gang du åbner *Indstillinger*. Under »Google Kalender« står det gemte valg, fx »Valgt: »ypso«, noter på 15 min.«.
 - Daglig påmindelse (valgfrit): én popup om dagen på et klokkeslæt, du vælger. Se [Påmindelse](#påmindelse).
 - Kalendernoter (valgfrit): vælg en kalender i *Indstillinger*, så skrives hvert skift som `ypso: ampul skiftet 02-12-2026 18:30` på den dag, det skete.
+- Android-ikonet øverst til højre på forsiden er grønt, når telefonens Android-version er understøttet af YpsoPump-appen, og rødt, når telefonen har en nyere version. Se [Android-version](#android-version).
 - **Bestil nye dele** (standard hver 30. dag) tæller ned som delene. **Bestil** registrerer bestillingen og åbner bestillingsformularen udfyldt med dine oplysninger. Se [Bestilling](#bestilling).
 - Alt gemmes på telefonen (DataStore).
 
@@ -114,6 +115,20 @@ Knappen hedder **Bestil**. Ud over at registrere bestillingen og skrive kalender
 - **Adresselinje 1**, **Adresselinje 2** (kan være tom), **Postnummer** (4 cifre), **By** og **Hospital og ambulatorium**.
 
 Appen finder felterne ud fra formularens egne feltnavne. Ændrer mylife formularen, kan nogle felter holde op med at blive udfyldt, indtil appen er rettet.
+
+## Android-version
+
+YpsoPump-appen understøtter kun bestemte Android-versioner, og en opdatering af telefonen kan komme før YpsoPump-appen. Under *Indstillinger → Android-version* vælger du med **−** og **+** den højeste Android-version, som YpsoPump-appen understøtter (det første tryk vælger telefonens egen version). Du retter den selv, når YpsoPump-appen understøtter en nyere version. **Ryd valget** fjerner den igen. Valget gemmes med det samme.
+
+Android-ikonet øverst til højre på forsiden viser resultatet:
+
+- **Grønt**: telefonens Android-version er den valgte eller ældre.
+- **Rødt**: telefonen har en nyere Android-version end den valgte.
+- **Gråt**: der er ikke valgt en højeste version endnu.
+
+Et tryk på ikonet viser telefonens Android-version og den højeste version, YpsoPump-appen understøtter, med en knap til *Indstillinger*. Tjekket gælder YpsoPump-appen, ikke denne app, som kører på Android 8 og nyere.
+
+Android-robotten er gengivet eller ændret ud fra arbejde skabt og delt af Google og brugt i henhold til vilkårene i [Creative Commons 3.0 Attribution-licensen](https://creativecommons.org/licenses/by/3.0/).
 
 ## Påmindelse
 

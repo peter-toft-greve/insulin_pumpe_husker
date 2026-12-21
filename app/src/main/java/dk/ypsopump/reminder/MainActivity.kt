@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -49,6 +50,8 @@ import kotlinx.coroutines.withContext
 
 private val AlertRed = Color(0xFFC62828)
 private val GrayedOut = Color(0xFFA6A6A6)
+/** Android-grøn, lidt mørkere end Androids egen, så ikonet kan ses på den hvide topbjælke. */
+private val AndroidGreen = Color(0xFF00A152)
 private val SettingsLabelWidth = 100.dp
 
 class MainActivity : ComponentActivity() {
@@ -83,6 +86,9 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val orderPage = remember { OrderPageController() }
+    // Telefonens Android-version, fx 16, og popup'en fra Android-ikonet i topbjælken.
+    val phoneAndroid = remember { androidMajorVersion(Build.VERSION.RELEASE, Build.VERSION.SDK_INT) }
+    var showAndroidInfo by rememberSaveable { mutableStateOf(false) }
 
     // "dag −1" i topbjælken: hvor mange dage tilbage det næste "Skift" registreres.
     var daysAgo by rememberSaveable { mutableIntStateOf(0) }
@@ -164,6 +170,9 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                         IconButton(onClick = { screen = Screen.SETTINGS }) {
                             Icon(Icons.Filled.Settings, contentDescription = "Indstillinger")
                         }
+                        state?.let { loaded ->
+                            AndroidStatusButton(phoneAndroid, loaded.maxAndroidVersion) { showAndroidInfo = true }
+                        }
                     }
                 )
             }
@@ -178,6 +187,17 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
         }
     ) { padding ->
         val current = state
+        if (showAndroidInfo && current != null) {
+            AndroidStatusDialog(
+                phone = phoneAndroid,
+                maxSupported = current.maxAndroidVersion,
+                onOpenSettings = {
+                    showAndroidInfo = false
+                    screen = Screen.SETTINGS
+                },
+                onDismiss = { showAndroidInfo = false }
+            )
+        }
         when {
             current == null -> Box(Modifier.fillMaxSize().padding(padding))
             // Bestillingsinfo vises inde i Indstillinger, så kladderne til delene ikke glemmes.
@@ -187,6 +207,8 @@ fun ReminderApp(viewModel: ReminderViewModel = viewModel()) {
                 onCalendar = viewModel::saveCalendar,
                 onNoteMinutes = viewModel::saveNoteMinutes,
                 onReminder = viewModel::saveReminder,
+                phoneAndroid = phoneAndroid,
+                onMaxAndroidVersion = viewModel::saveMaxAndroidVersion,
                 showOrderInfo = screen == Screen.ORDER_INFO,
                 onOpenOrderInfo = {
                     orderInfoFrom = Screen.SETTINGS
@@ -551,6 +573,8 @@ private fun SettingsScreen(
     onCalendar: (SelectedCalendar?) -> Unit,
     onNoteMinutes: (Int) -> Unit,
     onReminder: (ReminderSettings) -> Unit,
+    phoneAndroid: Int,
+    onMaxAndroidVersion: (Int?) -> Unit,
     showOrderInfo: Boolean,
     onOpenOrderInfo: () -> Unit,
     onSaveOrderInfo: (OrderInfo) -> Unit,
@@ -710,6 +734,10 @@ private fun SettingsScreen(
 
         HorizontalDivider()
 
+        AndroidVersionSection(phone = phoneAndroid, maxSupported = state.maxAndroidVersion, onChange = onMaxAndroidVersion)
+
+        HorizontalDivider()
+
         ReminderSection(
             reminder = state.reminder,
             onChange = { changed ->
@@ -830,7 +858,7 @@ private fun SettingsScreen(
         HorizontalDivider()
 
         Text(
-            "Påmindelse, kalender og notens varighed gemmes, så snart du vælger dem, og " +
+            "Android-version, påmindelse, kalender og notens varighed gemmes, så snart du vælger dem, og " +
                 "Bestillingsinfo har sin egen »Gem«. »Gem« og »Annuller« her gælder kun ændringer " +
                 "af delene øverst.",
             style = MaterialTheme.typography.bodySmall,
@@ -858,6 +886,104 @@ private fun SettingsScreen(
             color = GrayedOut,
             modifier = Modifier.align(Alignment.CenterHorizontally)
         )
+    }
+}
+
+/**
+ * Android-ikonet i topbjælken: grønt, når telefonens Android-version er understøttet af
+ * YpsoPump-appen, rødt, når den er nyere end den valgte højeste version, og gråt, når der ikke er
+ * valgt en version. Et tryk viser versionerne.
+ */
+@Composable
+private fun AndroidStatusButton(phone: Int, maxSupported: Int?, onClick: () -> Unit) {
+    val tint = when (androidSupport(phone, maxSupported)) {
+        AndroidSupport.SUPPORTED -> AndroidGreen
+        AndroidSupport.TOO_NEW -> AlertRed
+        AndroidSupport.NOT_SET -> GrayedOut
+    }
+    IconButton(onClick = onClick) {
+        Icon(
+            painterResource(R.drawable.ic_android),
+            contentDescription = androidStatusDescription(phone, maxSupported),
+            tint = tint
+        )
+    }
+}
+
+/** Popup'en fra Android-ikonet: telefonens version og den højeste, YpsoPump-appen understøtter. */
+@Composable
+private fun AndroidStatusDialog(phone: Int, maxSupported: Int?, onOpenSettings: () -> Unit, onDismiss: () -> Unit) {
+    val tooNew = androidSupport(phone, maxSupported) == AndroidSupport.TOO_NEW
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                painterResource(R.drawable.ic_android),
+                contentDescription = null,
+                tint = when (androidSupport(phone, maxSupported)) {
+                    AndroidSupport.SUPPORTED -> AndroidGreen
+                    AndroidSupport.TOO_NEW -> AlertRed
+                    AndroidSupport.NOT_SET -> GrayedOut
+                }
+            )
+        },
+        title = { Text(if (tooNew) "Android er for ny" else "Android-version") },
+        text = { Text(androidStatusText(phone, maxSupported)) },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onOpenSettings) { Text("Indstillinger") } }
+    )
+}
+
+/**
+ * »Android-version« i Indstillinger: den højeste Android-version, YpsoPump-appen understøtter,
+ * med −/+. Den gemmes med det samme.
+ */
+@Composable
+private fun AndroidVersionSection(phone: Int, maxSupported: Int?, onChange: (Int?) -> Unit) {
+    val support = androidSupport(phone, maxSupported)
+    Text("Android-version", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Vælg den højeste Android-version, som YpsoPump-appen understøtter, og ret den selv, når " +
+            "YpsoPump-appen understøtter en nyere. Er telefonens version nyere, bliver Android-ikonet " +
+            "øverst på forsiden rødt; ellers er det grønt.",
+        style = MaterialTheme.typography.bodySmall
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "Højeste version",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.width(SettingsLabelWidth)
+        )
+        StepButton(
+            "−",
+            "Højeste Android-version én lavere",
+            enabled = maxSupported == null || maxSupported > MIN_ANDROID_VERSION
+        ) { onChange(stepMaxAndroidVersion(maxSupported, -1, phone)) }
+        Text(
+            maxSupported?.let { "Android $it" } ?: "Ikke valgt",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f)
+        )
+        StepButton(
+            "+",
+            "Højeste Android-version én højere",
+            enabled = maxSupported == null || maxSupported < MAX_ANDROID_VERSION_CHOICE
+        ) { onChange(stepMaxAndroidVersion(maxSupported, 1, phone)) }
+    }
+    Text(
+        when (support) {
+            AndroidSupport.NOT_SET -> "Telefonen har Android $phone. Tryk − eller + for at vælge."
+            AndroidSupport.SUPPORTED -> "Telefonen har Android $phone, som er understøttet."
+            AndroidSupport.TOO_NEW -> "Telefonen har Android $phone, som er nyere end YpsoPump-appen understøtter."
+        },
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = if (support == AndroidSupport.TOO_NEW) FontWeight.SemiBold else null,
+        color = if (support == AndroidSupport.TOO_NEW) AlertRed else MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    if (maxSupported != null) {
+        TextButton(onClick = { onChange(null) }) { Text("Ryd valget") }
     }
 }
 

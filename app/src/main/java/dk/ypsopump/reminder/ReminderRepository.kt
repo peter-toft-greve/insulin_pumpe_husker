@@ -28,6 +28,7 @@ class ReminderRepository(private val context: Context) {
     private val reminderEnabledKey = booleanPreferencesKey("reminder_enabled")
     private val reminderMinuteKey = intPreferencesKey("reminder_minute")
     private val noteMinutesKey = intPreferencesKey("calendar_note_minutes")
+    private val maxAndroidVersionKey = intPreferencesKey("max_android_version")
 
     // Bestillingsinfo: oplysningerne, der udfyldes i bestillingsformularen.
     private val orderUrlKey = stringPreferencesKey("order_url")
@@ -62,6 +63,8 @@ class ReminderRepository(private val context: Context) {
                     minuteOfDay = prefs[reminderMinuteKey] ?: DEFAULT_REMINDER_MINUTE
                 ),
                 noteMinutes = noteMinutesOrDefault(prefs[noteMinutesKey]),
+                maxAndroidVersion = prefs[maxAndroidVersionKey]
+                    ?.takeIf { it in MIN_ANDROID_VERSION..MAX_ANDROID_VERSION_CHOICE },
                 order = OrderInfo(
                     url = prefs[orderUrlKey]?.takeIf(::isValidOrderUrl) ?: DEFAULT_ORDER_URL,
                     region = Region.fromFormValue(prefs[orderRegionKey]),
@@ -121,6 +124,17 @@ class ReminderRepository(private val context: Context) {
         context.dataStore.edit { prefs ->
             prefs[reminderEnabledKey] = reminder.enabled
             prefs[reminderMinuteKey] = reminder.minuteOfDay
+        }
+    }
+
+    /** Den højeste Android-version, YpsoPump-appen understøtter. Null = ikke valgt. */
+    suspend fun setMaxAndroidVersion(version: Int?) {
+        context.dataStore.edit { prefs ->
+            if (version == null) {
+                prefs.remove(maxAndroidVersionKey)
+            } else {
+                prefs[maxAndroidVersionKey] = version
+            }
         }
     }
 

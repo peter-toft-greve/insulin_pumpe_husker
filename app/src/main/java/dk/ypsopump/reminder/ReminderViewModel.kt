@@ -77,6 +77,10 @@ class ReminderViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch(Dispatchers.IO) { repository.setNoteMinutes(minutes) }
     }
 
+    fun saveMaxAndroidVersion(version: Int?) {
+        viewModelScope.launch(Dispatchers.IO) { repository.setMaxAndroidVersion(version) }
+    }
+
     fun saveOrderInfo(info: OrderInfo) {
         viewModelScope.launch(Dispatchers.IO) { repository.setOrderInfo(info) }
     }

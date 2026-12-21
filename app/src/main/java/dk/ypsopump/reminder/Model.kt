@@ -113,7 +113,12 @@ data class AppState(
     /** Kalendernotens varighed i minutter, et af [NOTE_MINUTES_CHOICES]. */
     val noteMinutes: Int = DEFAULT_NOTE_MINUTES,
     /** Oplysningerne, der udfyldes i bestillingsformularen. */
-    val order: OrderInfo = OrderInfo()
+    val order: OrderInfo = OrderInfo(),
+    /**
+     * Den højeste Android-version, som YpsoPump-appen understøtter, fx 15, valgt i Indstillinger.
+     * Null, når den ikke er valgt.
+     */
+    val maxAndroidVersion: Int? = null
 )
 
 /** Resultatet af et tryk på "Skift", gemt så skiftet kan fortrydes. */
